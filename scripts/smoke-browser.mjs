@@ -73,7 +73,7 @@ try {
   await insert(' ');
   assert.equal(await decoyText(), 'hello terrace ', 'Space does not scramble');
   for (const ch of 'wrld') await insert(ch);
-  // 1 s without typing scrambles everything typed so far.
+  // Half a second without typing scrambles everything typed so far.
   await new Promise(r => setTimeout(r, 1300));
   const mid = await decoyText();
   assert.equal(mid.length, 18);

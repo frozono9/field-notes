@@ -23,7 +23,7 @@ let armed = null;       // { engine, noteId }
 let finalizing = null;
 let finishing = false;  // set before the Done/Share blur so it is not treated as a plain keyboard dismissal
 let saveTimer = 0, captureTimer = 0, scrambleTimer = 0;
-const SCRAMBLE_IDLE_MS = 1000; // armed note scrambles after this long without typing
+const SCRAMBLE_IDLE_MS = 500; // armed note scrambles after this long without typing
 
 const ta = $('#editor');
 const editorView = $('#v-editor');
@@ -290,7 +290,7 @@ function applyOut(out) {
   renderDecoy();
   persistCapture();
 }
-/** Armed: restart the 1 s idle countdown after which the typed text scrambles. */
+/** Armed: restart the idle countdown after which the typed text scrambles. */
 function scheduleScramble() {
   clearTimeout(scrambleTimer);
   if (armed) scrambleTimer = setTimeout(scrambleNow, SCRAMBLE_IDLE_MS);
