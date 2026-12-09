@@ -19,14 +19,14 @@ Field Notes uses a paper-colored interface, green controls and a native text are
 
    Either way, a blank note opens that looks like any new note. **Performer's cue:** an armed note's date stamp has no "at" (`9 December 2026 19:04` instead of `9 December 2026 at 19:04`).
 2. **Hand off.** Give the phone over with the keyboard up, or let the spectator tap the page. They type normally on the real iOS keyboard. Autocorrect, QuickType suggestions, dictation and other languages' input all work natively. Ask them to finish with a space, return or punctuation if possible.
-3. **Spectator finishes** by tapping **Done** (top right). Done also covers a last word with no space. Tapping **‹ Notes**, Share, Delete or compose also finishes the session. Dismissing the keyboard any other way disguises the trailing word but keeps the session armed, in case they carry on typing.
-4. Every word they finish turns into same-length, much worse gibberish built from their own keystrokes plus nearby-key noise. The saved note, the list, previews and search contain only that gibberish. Ordinary notes are never touched, and nothing on screen reveals the captured text.
-5. **Peek.** With the armed note still open, press and hold the **Share** icon in the header for a little under half a second. Captured words appear while you hold. Releasing immediately restores the scrambled version. A short tap on Share shares the visible note. The **⋯** button opens the note menu. Words without a resolved keyboard value stay scrambled. The peek also works when reopening a saved performance note, provided its text matches the captured version.
+3. **Spectator finishes** by tapping **Done** (top right). Done also covers a last word with no space. Tapping **‹ Notes**, Share, Delete or compose also finishes the session. Dismissing the keyboard any other way keeps the session armed (paused), in case they carry on typing.
+4. Every letter appears disguised **from the first keystroke**: same-length gibberish built from their own keystrokes plus nearby-key noise, stable while they type (each keystroke only adds a letter; an autocorrect swap re-rolls only the changed letters). The real text area keeps their real text underneath, transparent, so the keyboard's autocorrect, suggestions and selection work on what they actually typed. A drawn caret follows the real one. The disguise is written into the note only on Done, after the keyboard is dismissed. The saved note (including autosaves mid-performance), the list, previews, search and Share contain only the gibberish. Ordinary notes are never touched.
+5. **Peek.** While the spectator is still typing or after Done, press and hold the **Share** icon in the header for a little under half a second. Keyboard-committed words appear while you hold. The word still being typed stays scrambled. Releasing immediately restores the scrambled version. A short tap on Share finishes the session and shares only the visible scrambled note. The **⋯** button opens the note menu. Words without a resolved keyboard value stay scrambled. The peek also works when reopening a saved performance note, provided its text matches the captured version.
 
 What iOS does with a given typo is up to iOS. "terrscr" may or may not become "terrace". The peek uses what the editor actually contained. Any offline fallback guess is stored separately and stays out of the peek.
 
 ## How capture works (and its limits)
-The engine (`src/armed-engine.js`) is DOM-free. After every native `input` event (and after `compositionend` or Done) it diffs the real textarea value and keeps a per-character map of which words it has already captured.
+The engine (`src/armed-engine.js`) is DOM-free. After every native `input` event (and after `compositionend` or Done) it diffs the real textarea value and keeps a per-character map of which words it has already captured. The app runs it with `deferRewrite: true`: the engine never rewrites the textarea while the session is live. `display()` returns the decoy that `#editor-decoy` draws over the transparent textarea, and `finalize({mode:'done'})` returns that same decoy as the one write into the real value.
 - A word is captured only once a committed delimiter follows it (space, punctuation, newline) and the caret has left it, or at Done/blur. IME composition is never touched mid-composition.
 - `typed` is the last keystroke-level snapshot of that word. Single-character `insertText` and deletions count as keystrokes. Replacement events (`insertReplacementText`, multi-character inserts, paste) do not, so an autocorrect swap shows up as a difference.
 - These iOS-style orderings all work: replacement first and then the space; replacement and space in one event; and space first with the swap immediately after.
@@ -41,7 +41,7 @@ The engine (`src/armed-engine.js`) is DOM-free. After every native `input` event
 
 - Raw or guessed text is never labelled as a confirmed correction. An optional **local offline fallback** (`src/fallback.js`) works only on `unresolved`/`untraced` words: a keyboard-weighted nearest match against a small common-word list. It contains no hand-written typo mappings. Its result is stored only in `word.guess` as `{word, distance, source: "local-fallback", confirmed: false}` and is never written into `text`/`resolvedText`.
 - Text that was already in the note when it was armed is never modified.
-- Reloading or killing the app mid-session ends it. The stored snapshot is marked `interrupted`. An unfinished draft may be dropped to keep unmasked typing out of the notes list.
+- Reloading or killing the app mid-session ends it. The stored snapshot is marked `interrupted`. The note keeps only the last autosaved decoy.
 - Not yet verified on a physical iPhone. Desktop tests cannot reproduce iOS autocorrect, so rehearse on the actual phone, iOS version and keyboard settings you'll perform with.
 
 ## Integration API (on-device only)
@@ -81,12 +81,13 @@ Deploying an update: change `CACHE_VERSION` in `sw.js`. Installed copies pick up
 npm test                 # node --test tests/*.test.mjs  (Node 20+; no dependencies)
 npm run serve            # python3 -m http.server 8080 → http://localhost:8080/
 ```
+- `tests/armed-overlay.test.mjs`: overlay mode as the app uses it. Disguised before any Space/Done, prefix-stable decoy, no jump at commit, autocorrect orderings on the untouched real value, Done without a space and on an empty note, peek eligibility while active and after Done, blur pause/resume, edited words, leak check through autosave/search, app/Share wiring and the cache version.
 - `tests/armed-engine.test.mjs`: the autocorrect orderings, Done without a space, blur, IME, paste, delete/edit, the double-space period, pre-existing text, and a leak check.
 - `tests/gibberish.test.mjs`: same length, ≥50–60 % different, not a real word, case and apostrophes kept, deterministic, and the fallback is unconfirmed with no baked mappings.
 - `tests/stores.test.mjs`: notes CRUD, search, pin, trash, import/export, separate capture keys, and an end-to-end check that no captured text appears in notes or search.
 - `tests/service-worker.test.mjs`: the SW in a VM sandbox. Precache, offline navigation and assets, cross-origin ignored, old caches cleaned.
 - `tests/static.test.mjs`: relative paths, everything precached, manifest, the textarea's autocorrect attributes, no network APIs or remote URLs in app code, hidden peek markup.
-- Optional browser smoke test (real DOM in desktop Chrome, iPhone viewport). It includes an armed run and an offline reload through the service worker:
+- Optional browser smoke test (real DOM in desktop Chrome, iPhone viewport). It includes an armed run with touch taps: one word typed and no Space, a held Share peek while typing, a blur that pauses, a Done tap, a held peek after Done, a short-tap Share, a second note finished by Share, and an offline reload through the service worker:
   `PUPPETEER_CORE=/path/to/node_modules/puppeteer-core node scripts/smoke-browser.mjs` (optional `CHROME=` path to the browser binary).
 
 `node scripts/make-icons.mjs` regenerates the icons.

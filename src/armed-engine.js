@@ -16,9 +16,18 @@
 //              observation of the editor, not a promise about why it changed.
 //   guess    – optional local offline guess, always {confirmed:false}.
 // The visible word is then replaced (same length) with gibberish.
+//
+// Overlay mode (`deferRewrite: true`, used by the app): the real <textarea>
+// value is never rewritten while the session is live, so the native keyboard
+// keeps its own context for autocorrect. Instead `display()` returns a
+// same-length decoy of the whole note (every letter the spectator typed is
+// disguised from the first keystroke, prefix-stable while typing) that the app
+// draws over the transparent textarea. The decoy is written into the real value
+// only by `finalize({mode:'done'})`, after the keyboard has been dismissed.
 
 import { tokenize } from './text.js';
-import { makeGibberish } from './gibberish.js';
+import { makeGibberish, rng } from './gibberish.js';
+import { neighbours, LETTERS } from './keyboard.js';
 import { isKnownWord, localGuess } from './fallback.js';
 
 export const STATUS = Object.freeze({
@@ -42,9 +51,33 @@ export function isKeystroke(inputType, data) {
   return KEYSTROKE_DELETE.has(inputType);
 }
 
+/**
+ * Disguise for one character of an in-progress word. It depends only on the
+ * session, the word's start offset and the word typed so far up to this
+ * character, so the decoy of a word never changes while more letters are
+ * appended. Every letter is replaced (never equal to the typed one); other
+ * characters (digits, apostrophes, marks, astral chars) are kept in place.
+ */
+export function decoyChar(ch, key) {
+  if (ch.length !== 1 || !/\p{L}/u.test(ch)) return ch;
+  const lower = ch.toLowerCase();
+  const r = rng(key);
+  const near = neighbours(lower);
+  const pool = near.length && r() < 0.7 ? near : [...LETTERS].filter(c => c !== lower);
+  const c = pool[Math.floor(r() * pool.length)];
+  return ch !== lower ? c.toUpperCase() : c;
+}
+
+export function decoyWord(word, start, sessionId) {
+  let out = '';
+  for (let k = 0; k < word.length; k++) out += decoyChar(word[k], `${sessionId}|${start}|${word.slice(0, k + 1)}`);
+  return out;
+}
+
 export class ArmedEngine {
-  constructor({ sessionId, noteId = null, initialValue = '', now = () => Date.now(), guesser = localGuess } = {}) {
+  constructor({ sessionId, noteId = null, initialValue = '', now = () => Date.now(), guesser = localGuess, deferRewrite = false } = {}) {
     this.sessionId = sessionId || `s-${Math.random().toString(36).slice(2, 10)}`;
+    this.defer = !!deferRewrite;
     this.noteId = noteId;
     this.now = now;
     this.guesser = guesser;
@@ -103,10 +136,29 @@ export class ArmedEngine {
    */
   finalize({ value, selectionStart, selectionEnd, mode = 'done' } = {}) {
     const synced = this.sync({ value, selectionStart, selectionEnd });
+    // Overlay mode: the decoy is already on screen, so dismissing the keyboard
+    // only pauses. Capturing the caret word here would turn a resumed word into
+    // an "edited" one.
+    if (this.defer && mode !== 'done') {
+      this.state = 'paused';
+      this.updatedAt = this.now();
+      return synced;
+    }
     const diff = { start: synced.value.length, end: synced.value.length, removedIds: new Set() };
     this.#commitPass(synced, diff, mode);
     this.raw = null;
     this.#reconcile();
+    if (this.defer) {
+      // Keyboard is gone: write the decoy into the real value once.
+      const shown = this.display();
+      if (shown !== synced.value) {
+        synced.replacements.push({ start: 0, end: synced.value.length, text: shown });
+        synced.value = shown;
+      }
+      this.prev = shown;
+      for (const rec of this.words.values()) rec.current = rec.shown;
+      this.defer = false;
+    }
     this.state = mode === 'done' ? 'final' : 'paused';
     if (mode === 'done') this.finalizedAt = this.now();
     this.updatedAt = this.now();
@@ -140,7 +192,7 @@ export class ArmedEngine {
       const captured = [...new Set(ids.filter(x => x > 0))];
       if (captured.length) {
         const fullyOne = captured.length === 1 && ids.every(x => x === captured[0]);
-        if (fullyOne && this.words.get(captured[0]).shown === w.text) continue;
+        if (fullyOne && this.words.get(captured[0]).current === w.text) continue;
         if (!canCommit) continue;
         if (this.#lateReplacement(w, diff, w.end >= diff.start && w.start <= diff.end)) {
           this.#capture(out, w, diff, mode);
@@ -168,7 +220,10 @@ export class ArmedEngine {
       late.status = late.typed !== null && late.typed !== observed ? STATUS.CHANGED : STATUS.UNCHANGED;
       late.reason = 'replaced-right-after-delimiter';
       late.guess = null;
-      late.shown = makeGibberish(observed, { typed: late.typed, seed: `${this.sessionId}:${late.id}:late`, isWord: isKnownWord });
+      late.shown = this.defer
+        ? this.#decoyFor(observed, w.start, late.typed)
+        : makeGibberish(observed, { typed: late.typed, seed: `${this.sessionId}:${late.id}:late`, isWord: isKnownWord });
+      late.current = this.defer ? observed : late.shown;
       late.capturedAt = this.now();
       this.#replace(out, w.start, w.end, late.shown);
       for (let i = w.start; i < w.end; i++) this.mask[i] = late.id;
@@ -192,14 +247,16 @@ export class ArmedEngine {
       status = STATUS.CHANGED; reason = 'delimiter';
     }
     const id = this.nextId++;
-    const shown = makeGibberish(observed, { typed, seed: `${this.sessionId}:${id}`, isWord: isKnownWord });
+    const shown = this.defer
+      ? this.#decoyFor(observed, w.start, typed)
+      : makeGibberish(observed, { typed, seed: `${this.sessionId}:${id}`, isWord: isKnownWord });
     let guess = null;
     if ((status === STATUS.UNRESOLVED || status === STATUS.UNTRACED) && this.guesser) {
       guess = this.guesser(observed) || null;
     }
     const delimiter = out.value.slice(w.end, w.end + 1) || null;
     this.words.set(id, {
-      id, observed, typed, shown, status, reason, guess,
+      id, observed, typed, shown, current: this.defer ? observed : shown, status, reason, guess,
       committedBy: mode === 'delimiter' ? 'delimiter' : mode,
       delimiter: mode === 'delimiter' ? delimiter : null,
       capturedAt: this.now(), removed: false, edited: false,
@@ -208,6 +265,16 @@ export class ArmedEngine {
     this.#replace(out, w.start, w.end, shown);
     for (let i = w.start; i < w.end; i++) this.mask[i] = id;
     if (this.raw && this.raw.start === w.start) this.raw = null;
+  }
+
+  /** Captured decoy: identical to what was on screen while typing, unless that happens to be a word. */
+  #decoyFor(observed, start, typed) {
+    const d = decoyWord(observed, start, this.sessionId);
+    const lower = d.toLowerCase();
+    if ([...observed].length > 1 && (isKnownWord(d) || (typed && lower === typed.toLowerCase()))) {
+      return makeGibberish(observed, { typed, seed: `${this.sessionId}:${start}`, isWord: isKnownWord });
+    }
+    return d;
   }
 
   #lateReplacement(w, diff, overlapsEdit) {
@@ -226,7 +293,9 @@ export class ArmedEngine {
     rec.status = STATUS.UNRESOLVED;
     rec.reason = 'edited-after-capture';
     rec.edited = true;
-    rec.shown = w.text;
+    // In overlay mode w.text is the real (undisguised) text: never show it.
+    rec.shown = this.defer ? decoyWord(w.text, w.start, this.sessionId) : w.text;
+    rec.current = w.text;
     for (const id of rest) {
       const other = this.words.get(id);
       other.status = STATUS.UNRESOLVED; other.reason = 'merged'; other.mergedInto = first; other.removed = true;
@@ -235,6 +304,7 @@ export class ArmedEngine {
   }
 
   #replace(out, start, end, text) {
+    if (this.defer) return; // overlay mode: the real value is left to the keyboard
     if (out.value.slice(start, end) === text) return;
     out.value = out.value.slice(0, start) + text + out.value.slice(end);
     out.replacements.push({ start, end, text });
@@ -271,8 +341,51 @@ export class ArmedEngine {
     return seen.map(id => this.words.get(id)).filter(r => r && !r.removed);
   }
 
+  /**
+   * What the note shows. Without overlay mode this is the editor value itself.
+   * In overlay mode every spectator-typed letter is disguised (same length, so
+   * caret/selection indices map 1:1); text present before arming is kept.
+   * mode 'peek' additionally reveals words the keyboard committed
+   * (changed/unchanged-at-commit) whose text is still exactly as captured.
+   */
+  display(mode = 'shown') {
+    if (!this.defer) return this.prev;
+    const v = this.prev;
+    const starts = new Array(v.length).fill(-1);
+    for (const t of tokenize(v)) for (let k = t.start; k < t.end; k++) starts[k] = t.start;
+    let out = '';
+    let i = 0;
+    while (i < v.length) {
+      const id = this.mask[i];
+      if (id > 0) {
+        let j = i;
+        while (j < v.length && this.mask[j] === id) j++;
+        const rec = this.words.get(id);
+        const text = v.slice(i, j);
+        const intact = rec.current === text;
+        const ok = rec.status === STATUS.CHANGED || rec.status === STATUS.UNCHANGED;
+        if (mode === 'peek' && ok && intact) out += rec.observed;
+        else if (intact) out += rec.shown;
+        else for (let k = i; k < j; k++) out += this.#maskChar(v, k, starts[k]);
+        i = j;
+      } else if (id === PENDING) {
+        out += this.#maskChar(v, i, starts[i]);
+        i++;
+      } else {
+        out += v[i++];
+      }
+    }
+    return out;
+  }
+
+  #maskChar(v, k, start) {
+    if (start < 0) return v[k];
+    return decoyChar(v[k], `${this.sessionId}|${start}|${v.slice(start, k + 1)}`);
+  }
+
   /** Rebuilds the note with observed words in place of the visible gibberish. */
   #shadow(mode) {
+    if (mode === 'peek' && this.defer) return this.display('peek');
     let out = '';
     let i = 0;
     const v = this.prev;
@@ -312,7 +425,7 @@ export class ArmedEngine {
       finalizedAt: this.finalizedAt,
       text: this.#shadow('observed'),
       resolvedText: this.#shadow('resolved'),
-      shownText: this.prev,
+      shownText: this.display(),
       peekText: this.#shadow('peek'),
       lastWord: last ? { observed: last.observed, status: last.status, guess: last.guess } : null,
       words,

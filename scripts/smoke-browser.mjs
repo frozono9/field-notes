@@ -46,34 +46,110 @@ try {
   await page.click('[data-act="open-settings"]');
   await page.click('[data-act="arm"]');
   await page.waitForSelector('#v-editor.active');
+  await new Promise(r => setTimeout(r, 450)); // let the slide-in finish before tapping
   assert.doesNotMatch(await page.$eval('#stamp', e => e.textContent), / at /, 'armed cue');
-  await page.focus('#editor');
-  // Spectator types; simulate an autocorrect-like replacement before the space.
-  for (const ch of 'terrscr') await page.evaluate(c => document.execCommand('insertText', false, c), ch);
-  await page.evaluate(() => { const t = document.querySelector('#editor'); t.setSelectionRange(0, 7); document.execCommand('insertText', false, 'terrace'); });
-  await page.evaluate(() => document.execCommand('insertText', false, ' '));
-  for (const ch of 'wrld') await page.evaluate(c => document.execCommand('insertText', false, c), ch);
-  const mid = await page.$eval('#editor', e => e.value);
-  assert.equal(mid.length, 12);
-  assert.ok(!mid.includes('terrace'), mid);
-  assert.ok(mid.endsWith('wrld'), 'in-progress word untouched');
-  await page.click('[data-act="done"]');
+  // Record what Share would send (no share sheet in headless Chrome).
+  await page.evaluate(() => { window.__shared = []; navigator.share = async d => { window.__shared.push(d.text); }; });
+  const decoyText = () => page.$eval('#editor-decoy', e => (e.hidden ? null : e.textContent.replace(/\n$/, '')));
+  const insert = c => page.evaluate(ch => document.execCommand('insertText', false, ch), c);
+  await page.tap('#editor');
+  // Spectator types ONE word and looks up: no Space, no Done.
+  for (const ch of 'hello') await insert(ch);
+  assert.equal(await page.$eval('#editor', e => e.value), 'hello', 'real value left to the keyboard');
+  const early = await decoyText();
+  assert.equal(early.length, 5);
+  assert.ok(!early.includes('hello') && [...early].every((c, i) => c !== 'hello'[i]), `disguised at once: ${early}`);
+  assert.equal(await page.$eval('#editor', e => getComputedStyle(e).webkitTextFillColor), 'rgba(0, 0, 0, 0)', 'native text hidden');
+  assert.equal(await page.$$eval('#editor-decoy .decoy-caret', e => e.length), 1, 'overlay caret while focused');
+  // Simulate an autocorrect-like replacement before the space, then a new word.
+  await insert(' ');
+  for (const ch of 'terrscr') await insert(ch);
+  await page.evaluate(() => { const t = document.querySelector('#editor'); t.setSelectionRange(6, 13); document.execCommand('insertText', false, 'terrace'); });
+  await insert(' ');
+  for (const ch of 'wrld') await insert(ch);
+  const mid = await decoyText();
+  assert.equal(mid.length, 18);
+  assert.ok(mid.startsWith(early), 'decoy is stable while typing');
+  assert.ok(!/hello|terrace|terrscr|wrld/.test(mid), mid);
+  // Autosave mid-performance writes only the decoy.
+  await new Promise(r => setTimeout(r, 450));
+  assert.ok(!/hello|terrace|wrld/.test(await page.evaluate(() => localStorage.getItem('fieldnotes.notes.v1'))));
+  // Hold Share (touch) while still typing: committed words only.
+  // The Share icon moves when Done shows/hides, so locate it for every hold.
+  const holdShare = async () => {
+    const box = await (await page.$('[data-act="share"]')).boundingBox();
+    await page.touchscreen.touchStart(box.x + box.width / 2, box.y + box.height / 2);
+    await new Promise(r => setTimeout(r, 700));
+  };
+  await holdShare();
+  const peekLive = await page.$eval('#editor-peek', e => (e.hidden ? null : e.textContent));
+  await page.touchscreen.touchEnd();
+  assert.equal(peekLive, `hello terrace ${mid.slice(14)}`, 'pending word stays disguised in the peek');
+  assert.equal(await page.$eval('#editor-peek', e => e.hidden), true, 'release returns to the decoy');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'editor', 'keyboard stays up through the hold');
+  assert.deepEqual(await page.evaluate(() => window.__shared), [], 'a hold does not share');
+  // Dismiss the keyboard some other way (blur): stays armed, value untouched.
+  await page.evaluate(() => document.querySelector('#editor').blur());
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(await page.$eval('#editor', e => e.value), 'hello terrace wrld');
+  assert.equal(await decoyText(), mid);
+  assert.equal(await page.$$eval('#editor-decoy .decoy-caret', e => e.length), 0);
+  assert.equal((await page.evaluate(() => window.fieldNotesCapture.latest())).state, 'paused');
+  // Tap back in and finish with Done (no trailing space).
+  await page.tap('#editor');
+  await page.evaluate(() => { const t = document.querySelector('#editor'); t.setSelectionRange(t.value.length, t.value.length); });
+  await page.waitForSelector('[data-act="done"]', { visible: true });
+  await page.tap('[data-act="done"]');
   await new Promise(r => setTimeout(r, 400));
   const final = await page.$eval('#editor', e => e.value);
-  assert.ok(!final.includes('terrace') && !final.endsWith('wrld'), final);
+  assert.equal(final, mid, 'Done writes exactly the decoy that was on screen');
+  assert.equal(await decoyText(), null, 'overlay removed after Done');
+  assert.equal(await page.evaluate(() => document.activeElement.id === 'editor'), false);
   const cap = await page.evaluate(() => window.fieldNotesCapture.latest());
   assert.equal(cap.state, 'final');
-  assert.equal(cap.text, 'terrace wrld');
-  assert.equal(cap.words[0].status, 'changed-at-commit');
-  assert.equal(cap.words[1].status, 'unresolved');
+  assert.equal(cap.text, 'hello terrace wrld');
+  assert.deepEqual(cap.words.map(w => w.status), ['unchanged-at-commit', 'changed-at-commit', 'unresolved']);
+  assert.equal(cap.shownText, final);
+  // Hold Share after finishing: reveals eligible words only; release restores.
+  await holdShare();
+  const peekFinal = await page.$eval('#editor-peek', e => (e.hidden ? null : e.textContent));
+  await page.touchscreen.touchEnd();
+  assert.equal(peekFinal, `hello terrace ${final.slice(14)}`);
+  assert.equal(await page.$eval('#editor-peek', e => e.hidden), true);
+  // Short tap Share: shares only the visible decoy.
+  await page.tap('[data-act="share"]');
+  await new Promise(r => setTimeout(r, 100));
+  assert.deepEqual(await page.evaluate(() => window.__shared), [final]);
+  await page.click('[data-act="editor-back"]');
+  await page.waitForSelector('#v-list.active');
+
+  // Second armed note finished by a short Share tap straight from typing.
+  const settle = () => new Promise(r => setTimeout(r, 450));
+  await settle();
+  await page.click('#v-list [data-act="to-folders"]');
+  await settle();
+  await page.click('[data-act="open-settings"]');
+  await settle();
+  await page.click('[data-act="arm"]');
+  await page.waitForSelector('#v-editor.active');
+  await new Promise(r => setTimeout(r, 450)); // let the slide-in finish before tapping
+  await page.tap('#editor');
+  for (const ch of 'secret') await insert(ch);
+  const visible2 = await decoyText();
+  await page.tap('[data-act="share"]');
+  await new Promise(r => setTimeout(r, 150));
+  const shared = await page.evaluate(() => window.__shared);
+  assert.equal(shared.at(-1), visible2, 'Share sends only the on-screen decoy');
+  assert.equal(await page.$eval('#editor', e => e.value), visible2);
+  assert.equal((await page.evaluate(() => window.fieldNotesCapture.latest())).text, 'secret');
   await page.click('[data-act="editor-back"]');
   await page.waitForSelector('#v-list.active');
   const listText = await page.$eval('#list', e => e.textContent);
-  assert.ok(!listText.includes('terrace') && !listText.includes('wrld'));
+  assert.ok(!/hello|terrace|wrld|secret/.test(listText), listText);
   await page.type('#search', 'terrace');
   assert.equal(await page.$$eval('.note-row', e => e.length), 0, 'search does not leak');
   const stored = await page.evaluate(() => localStorage.getItem('fieldnotes.notes.v1'));
-  assert.ok(!stored.includes('terrace'));
+  assert.ok(!/hello|terrace|wrld|secret/.test(stored));
 
   // Offline reload through the service worker
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -81,7 +157,7 @@ try {
   await page.setOfflineMode(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#v-list.active');
-  assert.equal(await page.$$eval('.note-row', e => e.length), 2);
+  assert.equal(await page.$$eval('.note-row', e => e.length), 3);
   assert.deepEqual(errors, []);
   console.log('browser smoke: ok');
 } finally {

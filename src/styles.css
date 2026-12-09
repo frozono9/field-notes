@@ -152,7 +152,7 @@ label.row { cursor: pointer; }
 .editor-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .stamp { flex: none; text-align: left; font-size: 12px; letter-spacing: 0.05em; color: var(--label2); padding: 10px 24px; border-bottom: 1px solid var(--sep); }
 .page-body { flex: 1; min-height: 0; position: relative; display: flex; }
-#editor, #editor-peek {
+#editor, #editor-peek, #editor-decoy {
   flex: 1; width: 100%; min-height: 0; border: 0; outline: 0; resize: none; margin: 0;
   padding: 16px 24px 40px; background: transparent; color: var(--label);
   font: inherit; font-size: var(--text-size); line-height: 1.32; letter-spacing: -0.41px;
@@ -166,6 +166,23 @@ label.row { cursor: pointer; }
   scrollbar-width: none; user-select: none;
 }
 .page-body.peeking #editor { opacity: 0; }
+/* Armed note: the real textarea keeps the typed text but draws nothing; the
+ * decoy overlay draws the same-length disguise and the caret on top of it. */
+#editor-peek { z-index: 2; }
+#editor-decoy {
+  position: absolute; inset: 0; z-index: 1; background: transparent;
+  white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; pointer-events: none;
+  scrollbar-width: none; user-select: none; -webkit-user-select: none;
+}
+.page-body.masked #editor { color: transparent; -webkit-text-fill-color: transparent; caret-color: transparent; }
+.page-body.peeking #editor-decoy { visibility: hidden; }
+.decoy-caret { position: relative; }
+.decoy-caret::after {
+  content: ""; position: absolute; left: -1px; top: -0.02em; width: 2px; height: 1.22em;
+  border-radius: 1px; background: var(--tint); animation: decoy-blink 1.05s steps(1, end) 0.5s infinite;
+}
+.decoy-sel { background: color-mix(in srgb, var(--tint) 24%, transparent); }
+@keyframes decoy-blink { 50% { opacity: 0; } }
 [data-act="share"] { touch-action: none; -webkit-touch-callout: none; user-select: none; }
 :root[data-text-size="small"] { --text-size: 16px; }
 :root[data-text-size="large"] { --text-size: 20px; }
@@ -208,6 +225,6 @@ label.row { cursor: pointer; }
 #toast { position: fixed; left: 50%; bottom: calc(64px + var(--safe-bottom)); transform: translateX(-50%); z-index: 30; background: rgba(30, 30, 30, 0.9); color: #fff; font-size: 15px; padding: 10px 16px; border-radius: 12px; display: flex; gap: 14px; align-items: center; max-width: 90vw; }
 #toast button { color: var(--tint); font-weight: 600; }
 
-#compose, [data-act="compose"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+#compose, [data-act="compose"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
 
 @media (prefers-reduced-motion: reduce) { .view, .view.active, .view.behind { transition: none; } }

@@ -20,10 +20,13 @@ const prefs = Object.assign({ textSize: 'default', longPressArm: false }, readJS
 const state = { view: 'v-list', noteId: null, search: '', lockStamp: false };
 let armed = null;       // { engine, noteId }
 let finalizing = null;
+let finishing = false;  // set before the Done/Share blur so it is not treated as a plain keyboard dismissal
 let saveTimer = 0, captureTimer = 0;
 
 const ta = $('#editor');
 const editorView = $('#v-editor');
+const decoy = $('#editor-decoy');
+const pageBody = ta.parentElement;
 
 /* ---------- helpers ---------- */
 function memoryStorage() {
@@ -144,9 +147,10 @@ function openNote(id, { focus = false, isArmed = false, instant = false } = {}) 
   state.lockStamp = isArmed; // keep the armed stamp unchanged until the note is closed
   $('#stamp').textContent = stampText(n.updatedAt, isArmed);
   if (isArmed) {
-    armed = { noteId: id, engine: new ArmedEngine({ noteId: id, initialValue: n.body }) };
+    armed = { noteId: id, engine: new ArmedEngine({ noteId: id, initialValue: n.body, deferRewrite: true }) };
     persistCapture(true);
   }
+  renderDecoy();
   show('v-editor', { instant });
   ta.scrollTop = 0;
   if (focus) {
@@ -163,12 +167,12 @@ function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 350);
 }
-function saveNow({ disguised = false } = {}) {
+function saveNow() {
   clearTimeout(saveTimer);
   if (!state.noteId) return;
-  // An armed draft may still contain words the spectator is typing.
-  if (armed && !disguised) return;
-  const n = notes.update(state.noteId, { body: ta.value });
+  // While armed the textarea holds the spectator's real text; only the decoy
+  // that is on screen is ever written to the note.
+  const n = notes.update(state.noteId, { body: visibleText() });
   if (n && !state.lockStamp) $('#stamp').textContent = stampText(n.updatedAt, false);
 }
 function persistCapture(now = false) {
@@ -177,6 +181,42 @@ function persistCapture(now = false) {
   const write = () => armed && captures.save(armed.engine.snapshot());
   if (now) write(); else captureTimer = setTimeout(write, 120);
 }
+/** Text the note currently shows (the decoy overlay while armed). */
+function visibleText() { return armed ? armed.engine.display() : ta.value; }
+
+/* While armed, the real textarea keeps the typed text (transparent) and this
+ * overlay draws the decoy at the same metrics, with its own caret. */
+function renderDecoy() {
+  if (!armed) {
+    if (!decoy.hidden) { decoy.hidden = true; decoy.textContent = ''; }
+    pageBody.classList.remove('masked');
+    return;
+  }
+  const text = armed.engine.display();
+  const focused = document.activeElement === ta;
+  const a = Math.min(ta.selectionStart ?? text.length, text.length);
+  const b = Math.min(ta.selectionEnd ?? a, text.length);
+  const frag = document.createDocumentFragment();
+  frag.append(text.slice(0, a));
+  if (focused && a === b) {
+    const caret = document.createElement('span');
+    caret.className = 'decoy-caret';
+    frag.append(caret);
+  } else if (focused) {
+    const sel = document.createElement('span');
+    sel.className = 'decoy-sel';
+    sel.textContent = text.slice(a, b);
+    frag.append(sel);
+  } else {
+    frag.append(text.slice(a, b));
+  }
+  frag.append(text.slice(b), '\n');
+  decoy.replaceChildren(frag);
+  decoy.hidden = false;
+  pageBody.classList.add('masked');
+  decoy.scrollTop = ta.scrollTop;
+}
+
 function applyOut(out) {
   if (!out) return;
   if (out.replacements.length) {
@@ -188,6 +228,7 @@ function applyOut(out) {
       try { ta.setSelectionRange(out.selectionStart, out.selectionEnd); } catch { /* ignore */ }
     }
   }
+  renderDecoy();
   persistCapture();
 }
 function editorSel() { return { value: ta.value, selectionStart: ta.selectionStart, selectionEnd: ta.selectionEnd }; }
@@ -200,17 +241,31 @@ async function settle() {
   await sleep(80);
 }
 
-/** Done/back: capture everything still pending and end the armed session. */
+/** Dismiss the keyboard without the blur being read as a plain dismissal. */
+function dismissKeyboard() {
+  finishing = true;
+  try { if (document.activeElement === ta) ta.blur(); } finally { finishing = false; }
+}
+/** Capture what is pending, write the decoy into the (now keyboard-less) editor, end the session. */
+function completeArmed() {
+  if (!armed) return;
+  const { engine } = armed;
+  const out = engine.finalize({ ...editorSel(), mode: 'done' });
+  if (ta.value !== out.value) ta.value = out.value;
+  captures.save(engine.snapshot());
+  armed = null;
+  clearTimeout(captureTimer);
+  renderDecoy();
+  saveNow();
+}
+/** Done/back: let the keyboard settle, then end the armed session. */
 function finalizeArmed() {
   if (finalizing) return finalizing;
-  if (!armed) return;
+  if (!armed) return Promise.resolve();
+  dismissKeyboard();
   finalizing = (async () => {
-    if (document.activeElement === ta) ta.blur();
     await settle();
-    applyOut(armed.engine.finalize({ ...editorSel(), mode: 'done' }));
-    captures.save(armed.engine.snapshot());
-    armed = null;
-    saveNow();
+    completeArmed();
   })().finally(() => { finalizing = null; });
   return finalizing;
 }
@@ -219,7 +274,7 @@ async function softFinalize() {
   if (!armed || finalizing || document.activeElement === ta) return;
   applyOut(armed.engine.finalize({ ...editorSel(), mode: 'blur' }));
   persistCapture(true);
-  saveNow({ disguised: true });
+  saveNow();
 }
 async function leaveEditor() {
   if (armed) await finalizeArmed();
@@ -233,11 +288,15 @@ async function leaveEditor() {
   if (id && !notes.get(id)) { /* empty note discarded */ }
 }
 
-ta.addEventListener('focus', () => editorView.classList.add('editing'));
+ta.addEventListener('focus', () => { editorView.classList.add('editing'); renderDecoy(); });
 ta.addEventListener('blur', () => {
   editorView.classList.remove('editing');
-  if (armed && !finalizing) softFinalize(); else saveNow();
+  renderDecoy();
+  if (armed && !finalizing && !finishing) softFinalize(); else if (!finishing) saveNow();
 });
+ta.addEventListener('scroll', () => { if (armed) decoy.scrollTop = ta.scrollTop; }, { passive: true });
+ta.addEventListener('select', () => { if (armed) renderDecoy(); });
+document.addEventListener('selectionchange', () => { if (armed && document.activeElement === ta) renderDecoy(); });
 ta.addEventListener('beforeinput', e => { if (armed) armed.engine.beforeInput({ inputType: e.inputType, data: e.data }); });
 ta.addEventListener('compositionstart', () => { if (armed) armed.engine.compositionStart(); });
 ta.addEventListener('compositionend', () => {
@@ -327,7 +386,10 @@ const actions = {
   'editor-back': () => leaveEditor(),
   done: () => { if (armed) finalizeArmed(); else ta.blur(); },
   share: async () => {
-    if (armed) await finalizeArmed();
+    // Finish synchronously so navigator.share still runs inside the tap's
+    // user activation, and share exactly the decoy that is on screen.
+    if (finalizing) await finalizing;
+    else if (armed) { dismissKeyboard(); completeArmed(); }
     saveNow();
     const text = ta.value;
     try {
@@ -445,10 +507,11 @@ peekButton.addEventListener('pointerdown', e => {
   suppressPeekClick = false;
   const snapshot = armed?.engine.snapshot() ??
     captures.history().find(s => s.noteId === state.noteId && s.state === 'final');
-  if (!snapshot || snapshot.shownText !== ta.value || typeof snapshot.peekText !== 'string' || snapshot.peekText === ta.value) return;
+  const shown = visibleText();
+  if (!snapshot || snapshot.shownText !== shown || typeof snapshot.peekText !== 'string' || snapshot.peekText === shown) return;
   const { pointerId, clientX, clientY } = e;
   const timer = setTimeout(() => {
-    if (snapshot.shownText !== ta.value) return;
+    if (snapshot.shownText !== visibleText()) return;
     suppressPeekClick = true;
     peek.textContent = snapshot.peekText;
     peek.hidden = false;
@@ -482,6 +545,8 @@ document.querySelectorAll('[data-act="compose"]').forEach(btn => {
   let timer = 0;
   const cancel = () => clearTimeout(timer);
   btn.addEventListener('pointerdown', () => {
+    // iOS often sends no click after a long press; a stale flag would swallow the next tap.
+    delete btn.dataset.longpressed;
     if (!prefs.longPressArm) return;
     timer = setTimeout(async () => {
       btn.dataset.longpressed = '1';
