@@ -75,9 +75,15 @@ export function decoyWord(word, start, sessionId) {
 }
 
 export class ArmedEngine {
-  constructor({ sessionId, noteId = null, initialValue = '', now = () => Date.now(), guesser = localGuess, deferRewrite = false } = {}) {
+  constructor({ sessionId, noteId = null, initialValue = '', now = () => Date.now(), guesser = localGuess, deferRewrite = false, scrambleAfterIdle = false } = {}) {
     this.sessionId = sessionId || `s-${Math.random().toString(36).slice(2, 10)}`;
     this.defer = !!deferRewrite;
+    // Idle mode (overlay only): typed text shows as typed until scramble() is
+    // called (the app calls it after 1 s without input), then every letter the
+    // spectator typed so far is disguised. The peek shows the keyboard's own
+    // correction where it committed one, otherwise the offline guess.
+    this.idleMode = this.defer && !!scrambleAfterIdle;
+    this.scr = new Array(initialValue.length).fill(false);
     this.noteId = noteId;
     this.now = now;
     this.guesser = guesser;
@@ -149,6 +155,7 @@ export class ArmedEngine {
     this.raw = null;
     this.#reconcile();
     if (this.defer) {
+      if (this.idleMode) this.scramble();
       // Keyboard is gone: write the decoy into the real value once.
       const shown = this.display();
       if (shown !== synced.value) {
@@ -165,6 +172,16 @@ export class ArmedEngine {
     return synced;
   }
 
+  /** Disguise everything the spectator has typed so far (idle mode). */
+  scramble() {
+    let changed = false;
+    for (let i = 0; i < this.mask.length; i++) {
+      if (this.mask[i] !== PREEXISTING && !this.scr[i]) { this.scr[i] = true; changed = true; }
+    }
+    if (changed) this.updatedAt = this.now();
+    return changed;
+  }
+
   #diff(value, caret) {
     const a = this.prev, b = value;
     const max = Math.min(a.length, b.length);
@@ -177,6 +194,10 @@ export class ArmedEngine {
     const removed = this.mask.slice(p, a.length - s);
     const removedIds = new Set(removed.filter(x => x > 0));
     this.mask = this.mask.slice(0, p).concat(new Array(b.length - p - s).fill(PENDING), this.mask.slice(a.length - s));
+    // A native replacement of already-scrambled text (e.g. autocorrect landing
+    // after the pause) stays scrambled; fresh keystrokes show until the next pause.
+    const wasScrambled = this.scr.slice(p, a.length - s).some(Boolean);
+    this.scr = this.scr.slice(0, p).concat(new Array(b.length - p - s).fill(wasScrambled), this.scr.slice(a.length - s));
     this.prev = b;
     return { start: p, end: b.length - s, removedIds };
   }
@@ -365,11 +386,18 @@ export class ArmedEngine {
         const intact = rec.current === text;
         const ok = rec.status === STATUS.CHANGED || rec.status === STATUS.UNCHANGED;
         if (mode === 'peek' && ok && intact) out += rec.observed;
+        else if (this.idleMode) {
+          for (let k = i; k < j; k++) {
+            if (!this.scr[k]) out += v[k];
+            else if (intact && rec.shown.length === text.length) out += rec.shown[k - i];
+            else out += this.#maskChar(v, k, starts[k]);
+          }
+        }
         else if (intact) out += rec.shown;
         else for (let k = i; k < j; k++) out += this.#maskChar(v, k, starts[k]);
         i = j;
       } else if (id === PENDING) {
-        out += this.#maskChar(v, i, starts[i]);
+        out += this.idleMode && !this.scr[i] ? v[i] : this.#maskChar(v, i, starts[i]);
         i++;
       } else {
         out += v[i++];
@@ -385,6 +413,7 @@ export class ArmedEngine {
 
   /** Rebuilds the note with observed words in place of the visible gibberish. */
   #shadow(mode) {
+    if (mode === 'peek' && this.idleMode) return this.#idlePeek();
     if (mode === 'peek' && this.defer) return this.display('peek');
     let out = '';
     let i = 0;
@@ -409,6 +438,29 @@ export class ArmedEngine {
       }
     }
     return out;
+  }
+
+  /** Idle-mode peek: each scrambled word as the keyboard committed it if it
+   * changed it, else the offline guess, else exactly as typed. */
+  #idlePeek() {
+    const v = this.prev;
+    let out = '';
+    let i = 0;
+    for (const t of tokenize(v)) {
+      out += v.slice(i, t.start);
+      i = t.end;
+      const ids = this.mask.slice(t.start, t.end);
+      const scrambled = this.scr.slice(t.start, t.end).some(Boolean);
+      if (ids.some(x => x === PREEXISTING) || !scrambled) { out += t.text; continue; }
+      const rec = ids[0] > 0 && ids.every(x => x === ids[0]) ? this.words.get(ids[0]) : null;
+      // Live, the editor holds the real text; after Done it holds the decoy,
+      // so fall back to what was captured for that word.
+      const real = this.defer ? t.text : (rec ? rec.observed : t.text);
+      if (rec && rec.status === STATUS.CHANGED && rec.current === t.text) { out += real; continue; }
+      const g = this.guesser ? this.guesser(real) : null;
+      out += g?.word || real;
+    }
+    return out + v.slice(i);
   }
 
   snapshot() {

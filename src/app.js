@@ -21,7 +21,8 @@ const state = { view: 'v-list', noteId: null, search: '', lockStamp: false };
 let armed = null;       // { engine, noteId }
 let finalizing = null;
 let finishing = false;  // set before the Done/Share blur so it is not treated as a plain keyboard dismissal
-let saveTimer = 0, captureTimer = 0;
+let saveTimer = 0, captureTimer = 0, scrambleTimer = 0;
+const SCRAMBLE_IDLE_MS = 1000; // armed note scrambles after this long without typing
 
 const ta = $('#editor');
 const editorView = $('#v-editor');
@@ -157,7 +158,7 @@ function openNote(id, { focus = false, isArmed = false, instant = false } = {}) 
   state.lockStamp = isArmed; // keep the armed stamp unchanged until the note is closed
   $('#stamp').textContent = stampText(n.updatedAt, isArmed);
   if (isArmed) {
-    armed = { noteId: id, engine: new ArmedEngine({ noteId: id, initialValue: n.body, deferRewrite: true }) };
+    armed = { noteId: id, engine: new ArmedEngine({ noteId: id, initialValue: n.body, deferRewrite: true, scrambleAfterIdle: true }) };
     persistCapture(true);
   }
   renderDecoy();
@@ -277,6 +278,19 @@ function applyOut(out) {
   renderDecoy();
   persistCapture();
 }
+/** Armed: restart the 1 s idle countdown after which the typed text scrambles. */
+function scheduleScramble() {
+  clearTimeout(scrambleTimer);
+  if (armed) scrambleTimer = setTimeout(scrambleNow, SCRAMBLE_IDLE_MS);
+}
+function scrambleNow() {
+  clearTimeout(scrambleTimer);
+  if (!armed) return;
+  // Mid-composition (IME / marked text): wait for the keyboard to settle.
+  if (armed.engine.composing) { scrambleTimer = setTimeout(scrambleNow, 200); return; }
+  armed.engine.sync(editorSel());
+  if (armed.engine.scramble()) { renderDecoy(); persistCapture(true); saveNow(); }
+}
 function editorSel() { return { value: ta.value, selectionStart: ta.selectionStart, selectionEnd: ta.selectionEnd }; }
 
 /** Let the native keyboard finish (composition, pending autocorrect, last input). */
@@ -300,6 +314,7 @@ function completeArmed() {
   if (ta.value !== out.value) ta.value = out.value;
   captures.save(engine.snapshot());
   armed = null;
+  clearTimeout(scrambleTimer);
   clearTimeout(captureTimer);
   renderDecoy();
   saveNow();
@@ -319,6 +334,7 @@ async function softFinalize() {
   await settle();
   if (!armed || finalizing || document.activeElement === ta) return;
   applyOut(armed.engine.finalize({ ...editorSel(), mode: 'blur' }));
+  scrambleNow();
   persistCapture(true);
   saveNow();
 }
@@ -370,6 +386,7 @@ ta.addEventListener('input', e => {
   endPeek();
   if (armed) {
     applyOut(armed.engine.input({ ...editorSel(), inputType: e.inputType, data: e.data ?? null, isComposing: !!e.isComposing }));
+    scheduleScramble();
   } else {
     renderDecoy();
   }

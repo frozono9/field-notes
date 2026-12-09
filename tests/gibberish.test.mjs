@@ -52,5 +52,11 @@ test('local fallback guess is keyboard-aware, unconfirmed and has no hard-coded 
   assert.equal(localGuess('hello'), null, 'real words need no guess');
   assert.equal(localGuess('zzqxv'), null, 'far strings get no guess');
   assert.ok(keyboardDistance('cst', 'cat') < keyboardDistance('cxt', 'cut'));
-  assert.ok(!WORDS.includes('terrace'), 'the README example is not baked into the list');
+  assert.ok(WORDS.length > 20000, 'full frequency dictionary is bundled');
+});
+
+test('local guess corrects common touch-typing slips like a phone keyboard would', () => {
+  const cases = { terrscr: 'terrace', teh: 'the', recieve: 'receive', helko: 'hello', elephsnt: 'elephant',
+    bwach: 'beach', ocesn: 'ocean', guitsr: 'guitar', frirnd: 'friend', mountian: 'mountain', kitchwn: 'kitchen', Terrscr: 'Terrace' };
+  for (const [typed, want] of Object.entries(cases)) assert.equal(localGuess(typed)?.word, want, typed);
 });
