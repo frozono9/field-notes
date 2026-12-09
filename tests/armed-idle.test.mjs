@@ -135,3 +135,14 @@ test('idle: scrambled word keeps its look when the keyboard later commits it', (
   ed.key(' ');
   assert.equal(shown(ed), `${before} `);
 });
+
+test('idle: Delete on a scrambled word removes one letter and keeps the rest as shown', () => {
+  const ed = idle();
+  ed.type('my terrscr');
+  pause(ed);
+  const before = shown(ed);
+  ed.backspace();
+  assert.equal(shown(ed), before.slice(0, -1));
+  ed.backspace(); ed.backspace();
+  assert.equal(shown(ed), before.slice(0, -3));
+});

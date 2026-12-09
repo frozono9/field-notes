@@ -117,6 +117,7 @@ export class ArmedEngine {
     // correction where it committed one, otherwise the offline guess.
     this.idleMode = this.defer && !!scrambleAfterIdle;
     this.scr = new Array(initialValue.length).fill(false);
+    this.face = new Array(initialValue.length).fill(null); // frozen scrambled char per position
     this.noteId = noteId;
     this.now = now;
     this.guesser = guesser;
@@ -231,6 +232,7 @@ export class ArmedEngine {
     // after the pause) stays scrambled; fresh keystrokes show until the next pause.
     const wasScrambled = this.scr.slice(p, a.length - s).some(Boolean);
     this.scr = this.scr.slice(0, p).concat(new Array(b.length - p - s).fill(wasScrambled), this.scr.slice(a.length - s));
+    this.face = this.face.slice(0, p).concat(new Array(b.length - p - s).fill(null), this.face.slice(a.length - s));
     this.prev = b;
     return { start: p, end: b.length - s, removedIds };
   }
@@ -424,15 +426,16 @@ export class ArmedEngine {
         else if (this.idleMode) {
           for (let k = i; k < j; k++) {
             if (!this.scr[k]) out += v[k];
-            else if (intact && rec.shown.length === text.length) out += rec.shown[k - i];
-            else out += this.#maskChar(v, k, starts[k]);
+            // Once shown, a scrambled letter keeps its look (Delete only removes it).
+            else out += (this.face[k] ??= intact && rec.shown.length === text.length ? rec.shown[k - i] : this.#maskChar(v, k, starts[k]));
           }
         }
         else if (intact) out += rec.shown;
         else for (let k = i; k < j; k++) out += this.#maskChar(v, k, starts[k]);
         i = j;
       } else if (id === PENDING) {
-        out += this.idleMode && !this.scr[i] ? v[i] : this.#maskChar(v, i, starts[i]);
+        out += !this.idleMode ? this.#maskChar(v, i, starts[i])
+          : !this.scr[i] ? v[i] : (this.face[i] ??= this.#maskChar(v, i, starts[i]));
         i++;
       } else {
         out += v[i++];
