@@ -10,6 +10,7 @@ The interface follows iOS Notes: system colours and font, inset grouped lists, t
 - Swipe a row left to delete it (a full swipe deletes at once) or right to pin it. The editor's **⋯** menu has Pin, Settings and Delete.
 - Deleted notes go to **Folders → Recently Deleted** for 30 days, with Recover and Delete Permanently. Undo is also offered in a toast.
 - **⋯ → Settings** (in the note list or the editor) has text size, Export / Import (JSON backup of notes only) and the performer controls.
+- **Settings → Sample Notes** (on/off) fills the list with 15 everyday notes dated from today back five months (two pinned) so the app looks used. Turning it off removes them, including any in Recently Deleted; a sample you edited becomes yours and stays. Samples are never exported.
 - Everything is stored in `localStorage` on the device. The app makes no network requests beyond loading its own files.
 
 ## Performing

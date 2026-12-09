@@ -99,3 +99,28 @@ test('end to end: armed note saves only gibberish; capture holds the committed t
   assert.deepEqual(latest.words.map(w => w.status), ['unchanged-at-commit', 'changed-at-commit', 'unresolved']);
   assert.ok(!s.getItem(NOTES_KEY).includes('changed-at-commit'));
 });
+
+test('sample notes: added once, spread over sections, removed without touching real or edited notes', async () => {
+  const { sampleNotes } = await import('../src/sample-notes.js');
+  const { createNotesStore, sectionFor } = await import('../src/notes-store.js');
+  const { MemoryStorage } = await import('./helpers.mjs');
+  const now = new Date(2026, 11, 9, 21, 0).getTime();
+  const store = createNotesStore(new MemoryStorage(), { now: () => now });
+  const mine = store.create('My own note');
+  const samples = sampleNotes(now);
+  assert.equal(store.addSamples(samples), samples.length);
+  assert.equal(store.addSamples(samples), 0, 'not added twice');
+  assert.ok(samples.every(s => s.updatedAt <= now));
+  const sections = new Set(store.list().map(n => sectionFor(n.updatedAt, now)));
+  for (const s of ['Today', 'Yesterday', 'Previous 7 Days', 'Previous 30 Days']) assert.ok(sections.has(s), s);
+  assert.ok(store.list().some(n => n.pinned));
+  assert.ok(!JSON.parse(store.exportJSON()).notes.some(n => n.sample), 'samples are not exported');
+  const edited = store.list().find(n => n.sample);
+  store.update(edited.id, { body: edited.body + '\nmore' });
+  store.remove(store.list().find(n => n.sample).id); // one sample in the trash
+  store.removeSamples();
+  assert.equal(store.hasSamples(), false);
+  assert.ok(store.get(mine.id), 'own note kept');
+  assert.ok(store.get(edited.id), 'edited sample kept');
+  assert.equal(store.all().length, 2);
+});

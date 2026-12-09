@@ -49,7 +49,7 @@ export function createNotesStore(storage, { now = () => Date.now() } = {}) {
       const n = api.get(id);
       if (!n) return null;
       let changed = false;
-      if (patch.body !== undefined && patch.body !== n.body) { n.body = patch.body; changed = true; }
+      if (patch.body !== undefined && patch.body !== n.body) { n.body = patch.body; changed = true; delete n.sample; }
       if (patch.pinned !== undefined && patch.pinned !== n.pinned) n.pinned = !!patch.pinned;
       if (changed) n.updatedAt = now();
       persist();
@@ -91,8 +91,23 @@ export function createNotesStore(storage, { now = () => Date.now() } = {}) {
         return terms.every(t => hay.includes(t));
       });
     },
+    /** Sample notes (Settings → Sample Notes): tagged so they can be removed again. */
+    hasSamples() { return notes.some(n => n.sample); },
+    addSamples(list) {
+      if (api.hasSamples()) return 0;
+      for (const s of list) notes.push({ id: uid(), body: s.body, createdAt: s.createdAt, updatedAt: s.updatedAt, pinned: !!s.pinned, deletedAt: null, sample: true });
+      persist();
+      return list.length;
+    },
+    /** Removes untouched sample notes, wherever they are (list or trash). Edited ones are kept. */
+    removeSamples() {
+      const before = notes.length;
+      notes = notes.filter(n => !n.sample);
+      persist();
+      return before - notes.length;
+    },
     exportJSON() {
-      return JSON.stringify({ app: 'field-notes', version: 1, exportedAt: now(), notes: api.list() }, null, 2);
+      return JSON.stringify({ app: 'field-notes', version: 1, exportedAt: now(), notes: api.list().filter(n => !n.sample) }, null, 2);
     },
     importJSON(text) {
       const data = JSON.parse(text);

@@ -3,6 +3,7 @@ import { createCaptureStore } from './capture-store.js';
 import { ArmedEngine } from './armed-engine.js';
 import { tokenize } from './text.js';
 import { plainEditor } from './plain-editor.js';
+import { sampleNotes } from './sample-notes.js';
 
 const PREFS_KEY = 'fieldnotes.prefs.v1';
 const $ = sel => document.querySelector(sel);
@@ -147,6 +148,7 @@ function renderSettings() {
   document.querySelectorAll('#text-size button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.size === prefs.textSize)));
   $('#pref-longpress').checked = !!prefs.longPressArm;
   $('#pref-armall').checked = prefs.armNewNotes !== false;
+  $('#pref-samples').checked = notes.hasSamples();
   $('#capture-count').textContent = captures.count();
 }
 
@@ -626,6 +628,10 @@ $('#text-size').addEventListener('click', e => {
 });
 $('#pref-longpress').addEventListener('change', e => { prefs.longPressArm = e.target.checked; savePrefs(); });
 $('#pref-armall').addEventListener('change', e => { prefs.armNewNotes = e.target.checked; savePrefs(); });
+$('#pref-samples').addEventListener('change', e => {
+  if (e.target.checked) notes.addSamples(sampleNotes()); else notes.removeSamples();
+  renderList(); renderTrash(); renderSettings();
+});
 $('#import-file').addEventListener('change', async e => {
   const file = e.target.files[0];
   e.target.value = '';
