@@ -28,6 +28,8 @@ try {
   const page = await browser.newPage();
   page.on('pageerror', e => errors.push(e.message));
   await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+  // This run checks ordinary notes too, so new notes start unarmed here.
+  await page.evaluateOnNewDocument(() => { if (!localStorage.getItem('fieldnotes.prefs.v1')) localStorage.setItem('fieldnotes.prefs.v1', JSON.stringify({ armNewNotes: false })); });
   await page.goto(base, { waitUntil: 'networkidle0' });
   await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller !== undefined);
 

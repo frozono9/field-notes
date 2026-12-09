@@ -1,6 +1,6 @@
 /* Offline app shell. Cache-first for same-origin GETs; nothing cross-origin
  * is ever fetched or cached. Bump CACHE_VERSION on every deploy. */
-const CACHE_VERSION = 'field-notes-v9';
+const CACHE_VERSION = 'field-notes-v10';
 const ASSETS = [
   './',
   './index.html',

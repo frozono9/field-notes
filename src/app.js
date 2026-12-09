@@ -17,7 +17,7 @@ window.fieldNotesCapture = Object.freeze({
   clear: () => captures.clear(),
 });
 
-const prefs = Object.assign({ textSize: 'default', longPressArm: false }, readJSON(PREFS_KEY));
+const prefs = Object.assign({ textSize: 'default', longPressArm: false, armNewNotes: true }, readJSON(PREFS_KEY));
 const state = { view: 'v-list', noteId: null, search: '', lockStamp: false };
 let armed = null;       // { engine, noteId }
 let finalizing = null;
@@ -146,6 +146,7 @@ function renderSettings() {
   document.documentElement.dataset.textSize = prefs.textSize;
   document.querySelectorAll('#text-size button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.size === prefs.textSize)));
   $('#pref-longpress').checked = !!prefs.longPressArm;
+  $('#pref-armall').checked = prefs.armNewNotes !== false;
   $('#capture-count').textContent = captures.count();
 }
 
@@ -515,7 +516,7 @@ const actions = {
   'to-list': () => { renderList(); show('v-list', { back: true }); },
   compose: async () => {
     if (state.view === 'v-editor') await leaveEditorSilently();
-    newNote();
+    newNote({ isArmed: prefs.armNewNotes !== false });
   },
   'editor-back': () => leaveEditor(),
   done: () => { if (armed) finalizeArmed(); else ta.blur(); },
@@ -545,7 +546,7 @@ const actions = {
     ]);
   },
   'list-menu': btn => openMenu(btn, [
-    { label: 'New Note', icon: 'i-compose', run: () => newNote() },
+    { label: 'New Note', icon: 'i-compose', run: () => newNote({ isArmed: prefs.armNewNotes !== false }) },
     { label: 'Recently Deleted', icon: 'i-trash', run: () => { renderTrash(); show('v-trash'); } },
     { label: 'Settings', icon: 'i-gear', run: () => { renderSettings(); show('v-settings'); } },
   ]),
@@ -613,6 +614,7 @@ $('#text-size').addEventListener('click', e => {
   prefs.textSize = b.dataset.size; savePrefs(); renderSettings();
 });
 $('#pref-longpress').addEventListener('change', e => { prefs.longPressArm = e.target.checked; savePrefs(); });
+$('#pref-armall').addEventListener('change', e => { prefs.armNewNotes = e.target.checked; savePrefs(); });
 $('#import-file').addEventListener('change', async e => {
   const file = e.target.files[0];
   e.target.value = '';
