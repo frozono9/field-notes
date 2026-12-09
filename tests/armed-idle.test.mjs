@@ -4,12 +4,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeEditor } from './helpers.mjs';
-import { STATUS } from '../src/armed-engine.js';
+import { STATUS, typoWord } from '../src/armed-engine.js';
+import { areNeighbours } from '../src/keyboard.js';
+import { isKnownWord } from '../src/fallback.js';
+
+/** Most letters changed, at least one kept (3+ letters), each change a neighbouring key. */
+function looksMistyped(out, word) {
+  assert.equal(out.length, word.length);
+  assert.notEqual(out.toLowerCase(), word.toLowerCase());
+  let changed = 0;
+  for (let i = 0; i < word.length; i++) {
+    if (out[i] === word[i]) continue;
+    changed++;
+    assert.ok(areNeighbours(word[i].toLowerCase(), out[i].toLowerCase()), `${word[i]}→${out[i]} in ${out}`);
+    assert.equal(out[i] === out[i].toUpperCase(), word[i] === word[i].toUpperCase(), 'case kept');
+  }
+  if (word.length >= 3) {
+    assert.ok(changed >= Math.ceil(word.length * 0.55), `most letters changed: ${out}`);
+    assert.ok(changed < word.length, `not every letter changed: ${out}`);
+  }
+}
 
 const idle = (opts = {}) => new FakeEditor({ deferRewrite: true, scrambleAfterIdle: true, ...opts });
 const shown = ed => ed.engine.display();
 const pause = ed => ed.engine.scramble();
-const differsEverywhere = (a, b) => [...a].every((c, i) => !/\p{L}/u.test(b[i]) || c !== b[i]);
 
 test('idle: typing shows the real letters; nothing scrambles on keystrokes', () => {
   const ed = idle();
@@ -31,8 +49,7 @@ test('idle: the pause scrambles everything typed so far, same length', () => {
   ed.type('terrscr');
   assert.equal(pause(ed), true);
   const s = shown(ed);
-  assert.equal(s.length, 7);
-  assert.ok(differsEverywhere(s, 'terrscr'), s);
+  looksMistyped(s, 'terrscr');
   assert.equal(ed.value, 'terrscr', 'real value stays with the keyboard');
   assert.equal(pause(ed), false, 'second pause is a no-op');
 });
@@ -82,8 +99,7 @@ test('idle: Done writes the scrambled text even without a pause', () => {
   const ed = idle();
   ed.type('terrscr');
   ed.done();
-  assert.equal(ed.value.length, 7);
-  assert.ok(differsEverywhere(ed.value, 'terrscr'), ed.value);
+  looksMistyped(ed.value, 'terrscr');
   const snap = ed.snap();
   assert.equal(snap.state, 'final');
   assert.equal(snap.shownText, ed.value);
@@ -96,4 +112,26 @@ test('idle: text present before arming is never scrambled or guessed', () => {
   pause(ed);
   assert.ok(shown(ed).startsWith('Lsit: '));
   assert.equal(ed.snap().peekText, 'Lsit: milk');
+});
+
+test('typoWord: realistic slips across many words, never a real word', () => {
+  for (const w of ['building', 'terrace', 'hello', 'cat', 'magic', 'Elephant', 'world', 'chocolate', 'yesterday', 'Paris', 'banana']) {
+    for (const seed of ['a', 'b', 'c', 'd']) {
+      const out = typoWord(w, seed);
+      looksMistyped(out, w);
+      assert.ok(!isKnownWord(out), `${out} is a real word`);
+      assert.equal(typoWord(w, seed), out, 'deterministic');
+    }
+  }
+  assert.equal(typoWord("don't", 'x').length, 5);
+  assert.equal(typoWord("don't", 'x')[3], "'", 'punctuation kept');
+});
+
+test('idle: scrambled word keeps its look when the keyboard later commits it', () => {
+  const ed = idle();
+  ed.type('building');
+  pause(ed);
+  const before = shown(ed);
+  ed.key(' ');
+  assert.equal(shown(ed), `${before} `);
 });

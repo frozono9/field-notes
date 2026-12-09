@@ -74,6 +74,39 @@ export function decoyWord(word, start, sessionId) {
   return out;
 }
 
+/**
+ * Realistic "typed without looking" version of a word: most letters (not all)
+ * become a key that touches them on the keyboard; length, case, digits and
+ * punctuation are kept. Never the word itself, never another real word.
+ * Deterministic per key.
+ */
+const typoCache = new Map();
+export function typoWord(word, key = '') {
+  const cacheKey = `${key}|${word}`;
+  if (typoCache.has(cacheKey)) return typoCache.get(cacheKey);
+  const chars = [...word];
+  const idx = chars.map((c, i) => (c.length === 1 && /[a-z]/i.test(c) && neighbours(c.toLowerCase()).length ? i : -1)).filter(i => i >= 0);
+  const n = idx.length;
+  let best = word;
+  for (let attempt = 0; attempt < 16 && n; attempt++) {
+    const r = rng(`${cacheKey}|${attempt}`);
+    const k = n <= 2 ? 1 : Math.min(n - 1, Math.max(Math.ceil(n * 0.55), Math.round(n * (0.6 + 0.2 * r()))));
+    const order = [...idx];
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    const out = [...chars];
+    for (const i of order.slice(0, k)) {
+      const lower = out[i].toLowerCase();
+      const near = neighbours(lower);
+      const c = near[Math.floor(r() * near.length)];
+      out[i] = out[i] !== lower ? c.toUpperCase() : c;
+    }
+    best = out.join('');
+    if (best.toLowerCase() !== word.toLowerCase() && (n < 2 || !isKnownWord(best))) break;
+  }
+  typoCache.set(cacheKey, best);
+  return best;
+}
+
 export class ArmedEngine {
   constructor({ sessionId, noteId = null, initialValue = '', now = () => Date.now(), guesser = localGuess, deferRewrite = false, scrambleAfterIdle = false } = {}) {
     this.sessionId = sessionId || `s-${Math.random().toString(36).slice(2, 10)}`;
@@ -290,6 +323,7 @@ export class ArmedEngine {
 
   /** Captured decoy: identical to what was on screen while typing, unless that happens to be a word. */
   #decoyFor(observed, start, typed) {
+    if (this.idleMode) return typoWord(observed, `${this.sessionId}|${start}`);
     const d = decoyWord(observed, start, this.sessionId);
     const lower = d.toLowerCase();
     if ([...observed].length > 1 && (isKnownWord(d) || (typed && lower === typed.toLowerCase()))) {
@@ -315,7 +349,8 @@ export class ArmedEngine {
     rec.reason = 'edited-after-capture';
     rec.edited = true;
     // In overlay mode w.text is the real (undisguised) text: never show it.
-    rec.shown = this.defer ? decoyWord(w.text, w.start, this.sessionId) : w.text;
+    rec.shown = this.idleMode ? typoWord(w.text, `${this.sessionId}|${w.start}`)
+      : this.defer ? decoyWord(w.text, w.start, this.sessionId) : w.text;
     rec.current = w.text;
     for (const id of rest) {
       const other = this.words.get(id);
@@ -408,7 +443,18 @@ export class ArmedEngine {
 
   #maskChar(v, k, start) {
     if (start < 0) return v[k];
+    if (this.idleMode) {
+      let end = start;
+      while (end < v.length && this.#inToken(v, end, start)) end++;
+      return typoWord(v.slice(start, end), `${this.sessionId}|${start}`)[k - start] ?? v[k];
+    }
     return decoyChar(v[k], `${this.sessionId}|${start}|${v.slice(start, k + 1)}`);
+  }
+
+  #inToken(v, i, start) {
+    // same token as `start` (tokens are contiguous word characters/joiners)
+    if (!this._tok || this._tokV !== v) { this._tokV = v; this._tok = new Map(tokenize(v).map(t => [t.start, t.end])); }
+    return i < (this._tok.get(start) ?? start);
   }
 
   /** Rebuilds the note with observed words in place of the visible gibberish. */
