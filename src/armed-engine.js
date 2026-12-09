@@ -80,6 +80,7 @@ export function decoyWord(word, start, sessionId) {
  * punctuation are kept. Never the word itself, never another real word.
  * Deterministic per key.
  */
+export const SCRAMBLE_CHANCE = 0.67;
 const typoCache = new Map();
 export function typoWord(word, key = '') {
   const cacheKey = `${key}|${word}`;
@@ -90,11 +91,13 @@ export function typoWord(word, key = '') {
   let best = word;
   for (let attempt = 0; attempt < 16 && n; attempt++) {
     const r = rng(`${cacheKey}|${attempt}`);
-    const k = n <= 2 ? 1 : Math.min(n - 1, Math.max(Math.ceil(n * 0.55), Math.round(n * (0.6 + 0.2 * r()))));
-    const order = [...idx];
-    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    // Each letter has a SCRAMBLE_CHANCE of slipping to a neighbouring key;
+    // at least one always slips, and (3+ letters) never all of them.
+    let pick = idx.filter(() => r() < SCRAMBLE_CHANCE);
+    if (!pick.length) pick = [idx[Math.floor(r() * n)]];
+    if (n >= 3 && pick.length === n) pick.splice(Math.floor(r() * n), 1);
     const out = [...chars];
-    for (const i of order.slice(0, k)) {
+    for (const i of pick) {
       const lower = out[i].toLowerCase();
       const near = neighbours(lower);
       const c = near[Math.floor(r() * near.length)];

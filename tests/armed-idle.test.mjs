@@ -20,7 +20,7 @@ function looksMistyped(out, word) {
     assert.equal(out[i] === out[i].toUpperCase(), word[i] === word[i].toUpperCase(), 'case kept');
   }
   if (word.length >= 3) {
-    assert.ok(changed >= Math.ceil(word.length * 0.55), `most letters changed: ${out}`);
+    assert.ok(changed >= 1, `something changed: ${out}`);
     assert.ok(changed < word.length, `not every letter changed: ${out}`);
   }
 }
@@ -145,4 +145,15 @@ test('idle: Delete on a scrambled word removes one letter and keeps the rest as 
   assert.equal(shown(ed), before.slice(0, -1));
   ed.backspace(); ed.backspace();
   assert.equal(shown(ed), before.slice(0, -3));
+});
+
+test('typoWord: about 67% of letters change across many words', () => {
+  let changed = 0, total = 0;
+  const words = ['building', 'terrace', 'elephant', 'chocolate', 'yesterday', 'mountain', 'garden', 'pencil'];
+  for (const w of words) for (let i = 0; i < 60; i++) {
+    const out = typoWord(w, `rate${i}`);
+    for (let k = 0; k < w.length; k++) { total++; if (out[k] !== w[k]) changed++; }
+  }
+  const rate = changed / total;
+  assert.ok(rate > 0.58 && rate < 0.74, `rate ${rate.toFixed(3)}`);
 });
