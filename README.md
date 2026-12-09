@@ -2,19 +2,19 @@
 
 An offline, installable iPhone notes PWA with an optional **armed note** for a one-phone typing effect. It is plain static files with no build step and no dependencies, and every path is relative, so it can be served from any GitHub Pages sub-path.
 
-Notes uses a paper-colored interface, green controls and a native text area. Standard notes support plain text. The iPhone keyboard controls autocorrect and its suggestion bar.
+The interface follows iOS Notes: system colours and font, inset grouped lists, the yellow accent, a bold Title first line, and the Notes toolbars. The note is drawn by an overlay above a transparent native text area, so the iPhone keyboard and its autocorrect behave normally.
 
 ## Normal use
 - Notes are listed under Pinned / Today / Yesterday / Previous 7 Days / Previous 30 Days / month / year. Live search covers visible note text only.
 - New Note is the compose button. Text autosaves (debounced, plus on blur and when the app is backgrounded). Empty notes are discarded when you leave them.
 - Swipe a row left to delete it (a full swipe deletes at once) or right to pin it. The editor's **⋯** menu has Pin, Settings and Delete.
 - Deleted notes go to **Folders → Recently Deleted** for 30 days, with Recover and Delete Permanently. Undo is also offered in a toast.
-- **Folders → Settings** has text size, Export / Import (JSON backup of notes only) and the performer controls.
+- **⋯ → Settings** (in the note list or the editor) has text size, Export / Import (JSON backup of notes only) and the performer controls.
 - Everything is stored in `localStorage` on the device. The app makes no network requests beyond loading its own files.
 
 ## Performing
 1. **Set up (performer).** Use either method:
-   - **Folders → Settings → Start Armed Note**, or
+   - **⋯ → Settings → Start Armed Note**, or
    - enable **Long-Press New Note to Arm** once, then long-press the compose button (about 0.65 s) anywhere.
 
    Either way, a blank note opens that looks like any new note. **Performer's cue:** an armed note's date stamp has no "at" (`9 December 2026 19:04` instead of `9 December 2026 at 19:04`).
