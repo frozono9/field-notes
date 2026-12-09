@@ -41,9 +41,14 @@ try {
   const titles = await page.$$eval('.note-title', els => els.map(e => e.textContent));
   assert.deepEqual(titles, ['Groceries']);
 
-  // Performer arms via Folders → Settings → Start Armed Note
-  await page.click('[data-act="to-folders"]');
-  await page.click('[data-act="open-settings"]');
+  // Performer arms via ⋯ → Settings → Start Armed Note
+  const openSettings = async () => {
+    await page.click('#v-list [data-act="list-menu"]');
+    await page.evaluate(() => [...document.querySelectorAll('#menu button')].find(b => b.textContent.trim() === 'Settings').click());
+    await page.waitForSelector('#v-settings.active');
+    await new Promise(r => setTimeout(r, 550));
+  };
+  await openSettings();
   await page.click('[data-act="arm"]');
   await page.waitForSelector('#v-editor.active');
   await new Promise(r => setTimeout(r, 450)); // let the slide-in finish before tapping
@@ -126,10 +131,7 @@ try {
   // Second armed note finished by a short Share tap straight from typing.
   const settle = () => new Promise(r => setTimeout(r, 450));
   await settle();
-  await page.click('#v-list [data-act="to-folders"]');
-  await settle();
-  await page.click('[data-act="open-settings"]');
-  await settle();
+  await openSettings();
   await page.click('[data-act="arm"]');
   await page.waitForSelector('#v-editor.active');
   await new Promise(r => setTimeout(r, 450)); // let the slide-in finish before tapping

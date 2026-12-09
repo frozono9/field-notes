@@ -1,24 +1,20 @@
-// Generates the original app icon (forest-green tile, lined page with folded corner)
+// Generates the home-screen icon (white page, yellow header band, ruled lines)
 // as PNG + SVG with no dependencies. Run: node scripts/make-icons.mjs
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const out = p => fileURLToPath(new URL(`../icons/${p}`, import.meta.url));
-const BG = [40, 93, 70], PAGE = [255, 252, 244], LINE = [214, 200, 172], FOLD = [236, 222, 196];
+const WHITE = [255, 255, 255], TOP = [255, 214, 72], BOT = [251, 190, 20], LINE = [222, 222, 226], DOT = [196, 196, 200];
 
 function shade(u, v) {
   // u,v in [0,1). Full-bleed square (iOS applies its own corner mask).
   const x = u * 100, y = v * 100;
-  if (x < 22 || x > 78 || y < 16 || y > 84) return BG;
-  const inCornerBox = x > 64 && y < 30;
-  if (inCornerBox && x - 64 > y - 16) return BG;   // cut-away corner
-  if (inCornerBox) return FOLD;                      // folded flap
-  for (const ly of [40, 52, 64]) {
-    const end = ly === 64 ? 56 : 69;
-    if (Math.abs(y - ly) < 1.6 && x > 31 && x < end) return LINE;
-  }
-  return PAGE;
+  if (y < 25) { const t = y / 25; return TOP.map((c, i) => Math.round(c + (BOT[i] - c) * t)); }
+  if (y < 26.2) return [232, 176, 20];
+  if (Math.abs(y - 30.5) < 1.25 && ((x + 1.5) % 6.4) < 2.5) return DOT;
+  for (const ly of [47, 63, 79]) if (Math.abs(y - ly) < 0.85 && x > 7) return LINE;
+  return WHITE;
 }
 
 function png(size) {
@@ -51,10 +47,10 @@ function png(size) {
 
 for (const s of [180, 192, 512]) writeFileSync(out(`icon-${s}.png`), png(s));
 writeFileSync(out('icon.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-<rect width="100" height="100" rx="22" fill="rgb(${BG})"/>
-<path d="M22 16h42l14 14v54H22z" fill="rgb(${PAGE})"/>
-<path d="M64 16v14h14z" fill="rgb(${FOLD})"/>
-<path d="M31 40h38M31 52h38M31 64h25" stroke="rgb(${LINE})" stroke-width="3.2" stroke-linecap="round"/>
+<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(${TOP})"/><stop offset="1" stop-color="rgb(${BOT})"/></linearGradient><clipPath id="c"><rect width="100" height="100" rx="22.5"/></clipPath></defs>
+<g clip-path="url(#c)"><rect width="100" height="100" fill="#fff"/><rect width="100" height="25" fill="url(#g)"/><rect y="25" width="100" height="1.2" fill="rgb(232,176,20)"/>
+<path d="M2 30.5H100" stroke="rgb(${DOT})" stroke-width="2.5" stroke-dasharray="2.5 3.9"/>
+<path d="M7 47H100M7 63H100M7 79H100" stroke="rgb(${LINE})" stroke-width="1.7"/></g>
 </svg>
 `);
 console.log('icons written');

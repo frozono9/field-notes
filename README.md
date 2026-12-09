@@ -1,8 +1,8 @@
-# Field Notes
+# Notes
 
 An offline, installable iPhone notes PWA with an optional **armed note** for a one-phone typing effect. It is plain static files with no build step and no dependencies, and every path is relative, so it can be served from any GitHub Pages sub-path.
 
-Field Notes uses a paper-colored interface, green controls and a native text area. Standard notes support plain text. The iPhone keyboard controls autocorrect and its suggestion bar.
+Notes uses a paper-colored interface, green controls and a native text area. Standard notes support plain text. The iPhone keyboard controls autocorrect and its suggestion bar.
 
 ## Normal use
 - Notes are listed under Pinned / Today / Yesterday / Previous 7 Days / Previous 30 Days / month / year. Live search covers visible note text only.

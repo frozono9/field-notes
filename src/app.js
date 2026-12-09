@@ -26,6 +26,7 @@ let saveTimer = 0, captureTimer = 0;
 const ta = $('#editor');
 const editorView = $('#v-editor');
 const decoy = $('#editor-decoy');
+const mirror = $('#editor-mirror');
 const pageBody = ta.parentElement;
 
 /* ---------- helpers ---------- */
@@ -73,8 +74,17 @@ function show(id, { back = false, instant = false } = {}) {
   }
   document.querySelectorAll('.view').forEach(v => { if (v !== next && v !== prev) v.classList.remove('active', 'behind'); });
   state.view = id;
+  setThemeColor();
   if (instant) requestAnimationFrame(() => document.querySelectorAll('.view').forEach(v => v.classList.remove('instant')));
 }
+
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+function setThemeColor() {
+  const editor = state.view === 'v-editor';
+  const color = darkQuery.matches ? '#000000' : (editor ? '#ffffff' : '#f2f2f7');
+  $('#theme-color')?.setAttribute('content', color);
+}
+darkQuery.addEventListener?.('change', setThemeColor);
 
 /* ---------- rendering ---------- */
 function renderList() {
@@ -113,8 +123,8 @@ function snippet(body, q) {
 }
 function noteRow(n, q) {
   return `<li data-id="${n.id}">
-    <span class="swipe-act pin" data-swipe="pin"><svg><use href="#i-pin"/></svg></span>
-    <span class="swipe-act del" data-swipe="delete"><svg><use href="#i-trash"/></svg></span>
+    <span class="swipe-act pin" data-swipe="pin"><svg><use href="#i-pin-fill"/></svg></span>
+    <span class="swipe-act del" data-swipe="delete"><svg><use href="#i-trash-fill"/></svg></span>
     <button class="note-row" data-open="${n.id}">
       <div class="note-title">${esc(noteTitle(n.body))}</div>
       <div class="note-sub"><span class="when">${esc(rowWhen(n.updatedAt))}</span>${esc(snippet(n.body, q))}</div>
@@ -184,37 +194,73 @@ function persistCapture(now = false) {
 /** Text the note currently shows (the decoy overlay while armed). */
 function visibleText() { return armed ? armed.engine.display() : ta.value; }
 
-/* While armed, the real textarea keeps the typed text (transparent) and this
- * overlay draws the decoy at the same metrics, with its own caret. */
-function renderDecoy() {
-  if (!armed) {
-    if (!decoy.hidden) { decoy.hidden = true; decoy.textContent = ''; }
-    pageBody.classList.remove('masked');
-    return;
-  }
-  const text = armed.engine.display();
-  const focused = document.activeElement === ta;
-  const a = Math.min(ta.selectionStart ?? text.length, text.length);
-  const b = Math.min(ta.selectionEnd ?? a, text.length);
+/** Draw note text into an overlay: first line as the bold Title (as Notes
+ * does), optional caret or selection at [a, b). */
+function paintNote(el, text, sel = null) {
+  const nl = text.indexOf('\n');
+  const titleEnd = nl < 0 ? text.length : nl;
+  const title = document.createElement('span');
+  title.className = 'n-title';
   const frag = document.createDocumentFragment();
-  frag.append(text.slice(0, a));
-  if (focused && a === b) {
-    const caret = document.createElement('span');
-    caret.className = 'decoy-caret';
-    frag.append(caret);
-  } else if (focused) {
-    const sel = document.createElement('span');
-    sel.className = 'decoy-sel';
-    sel.textContent = text.slice(a, b);
-    frag.append(sel);
+  frag.append(title);
+  const put = (from, to) => {
+    if (from >= to) return;
+    if (from < titleEnd) title.append(text.slice(from, Math.min(to, titleEnd)));
+    if (to > titleEnd) frag.append(text.slice(Math.max(from, titleEnd), to));
+  };
+  if (!sel) {
+    put(0, text.length);
   } else {
-    frag.append(text.slice(a, b));
+    const a = Math.min(sel.a, text.length), b = Math.min(Math.max(sel.b, a), text.length);
+    put(0, a);
+    if (a === b) {
+      const caret = document.createElement('span');
+      caret.className = 'decoy-caret';
+      (a <= titleEnd ? title : frag).append(caret);
+    } else {
+      const span = document.createElement('span');
+      span.className = 'decoy-sel';
+      span.textContent = text.slice(a, b);
+      (b <= titleEnd ? title : frag).append(span);
+    }
+    put(b, text.length);
   }
-  frag.append(text.slice(b), '\n');
-  decoy.replaceChildren(frag);
-  decoy.hidden = false;
+  if (text.endsWith('\n')) frag.append('\n'); // keep an empty last line visible
+  el.replaceChildren(frag);
+}
+
+/* The textarea keeps the real text (transparent); an overlay draws what the
+ * note shows. While armed that is the decoy (#editor-decoy), otherwise the
+ * note itself (#editor-mirror). Both carry their own caret. */
+function renderDecoy() {
+  const target = armed ? decoy : mirror;
+  const other = armed ? mirror : decoy;
+  if (!other.hidden) { other.hidden = true; other.textContent = ''; }
+  const text = armed ? armed.engine.display() : ta.value;
+  const focused = document.activeElement === ta;
+  const a = ta.selectionStart ?? text.length;
+  const b = ta.selectionEnd ?? a;
+  paintNote(target, text, focused ? { a, b } : null);
+  target.hidden = false;
   pageBody.classList.add('masked');
-  decoy.scrollTop = ta.scrollTop;
+  target.scrollTop = ta.scrollTop;
+}
+
+/** Text index under a point in the visible overlay (for caret placement). */
+function overlayIndexAt(x, y) {
+  const el = armed ? decoy : mirror;
+  if (el.hidden || !document.caretRangeFromPoint) return null;
+  el.style.pointerEvents = 'auto';
+  let range = null;
+  try { range = document.caretRangeFromPoint(x, y); } finally { el.style.pointerEvents = ''; }
+  if (!range || !el.contains(range.startContainer)) return null;
+  let idx = 0;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n === range.startContainer) return Math.min(idx + range.startOffset, ta.value.length);
+    idx += n.data.length;
+  }
+  return Math.min(idx, ta.value.length);
 }
 
 function applyOut(out) {
@@ -294,9 +340,25 @@ ta.addEventListener('blur', () => {
   renderDecoy();
   if (armed && !finalizing && !finishing) softFinalize(); else if (!finishing) saveNow();
 });
-ta.addEventListener('scroll', () => { if (armed) decoy.scrollTop = ta.scrollTop; }, { passive: true });
-ta.addEventListener('select', () => { if (armed) renderDecoy(); });
-document.addEventListener('selectionchange', () => { if (armed && document.activeElement === ta) renderDecoy(); });
+ta.addEventListener('scroll', () => { (armed ? decoy : mirror).scrollTop = ta.scrollTop; }, { passive: true });
+ta.addEventListener('select', () => renderDecoy());
+document.addEventListener('selectionchange', () => { if (document.activeElement === ta) renderDecoy(); });
+// The overlay's Title line is taller than the textarea's, so place the caret
+// where the tap landed on the overlay rather than on the hidden textarea.
+let tapStart = null;
+ta.addEventListener('pointerdown', e => { tapStart = { x: e.clientX, y: e.clientY, t: Date.now() }; });
+ta.addEventListener('pointerup', e => {
+  const s = tapStart; tapStart = null;
+  if (!s || Date.now() - s.t > 450 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10) return;
+  const { clientX: x, clientY: y } = e;
+  setTimeout(() => {
+    if (document.activeElement !== ta) return;
+    const i = overlayIndexAt(x, y);
+    if (i == null || (ta.selectionStart === i && ta.selectionEnd === i)) return;
+    try { ta.setSelectionRange(i, i); } catch { /* ignore */ }
+    renderDecoy();
+  }, 0);
+});
 ta.addEventListener('beforeinput', e => { if (armed) armed.engine.beforeInput({ inputType: e.inputType, data: e.data }); });
 ta.addEventListener('compositionstart', () => { if (armed) armed.engine.compositionStart(); });
 ta.addEventListener('compositionend', () => {
@@ -308,6 +370,8 @@ ta.addEventListener('input', e => {
   endPeek();
   if (armed) {
     applyOut(armed.engine.input({ ...editorSel(), inputType: e.inputType, data: e.data ?? null, isComposing: !!e.isComposing }));
+  } else {
+    renderDecoy();
   }
   scheduleSave();
 });
@@ -379,6 +443,7 @@ const actions = {
   'open-trash': () => { renderTrash(); show('v-trash'); },
   'open-settings': () => { renderSettings(); show('v-settings'); },
   'to-folders': () => { renderList(); show('v-folders', { back: true }); },
+  'to-list': () => { renderList(); show('v-list', { back: true }); },
   compose: async () => {
     if (state.view === 'v-editor') await leaveEditorSilently();
     newNote();
@@ -513,7 +578,7 @@ peekButton.addEventListener('pointerdown', e => {
   const timer = setTimeout(() => {
     if (snapshot.shownText !== visibleText()) return;
     suppressPeekClick = true;
-    peek.textContent = snapshot.peekText;
+    paintNote(peek, snapshot.peekText);
     peek.hidden = false;
     peek.parentElement.classList.add('peeking');
     peek.scrollTop = ta.scrollTop;
