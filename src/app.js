@@ -340,6 +340,11 @@ const actions = {
     if (!n) return;
     openMenu(btn, [
       { label: n.pinned ? 'Unpin Note' : 'Pin Note', icon: 'i-pin', run: () => togglePin(n.id) },
+      { label: 'Settings', icon: 'i-gear', run: async () => {
+        await leaveEditorSilently();
+        renderSettings();
+        show('v-settings');
+      } },
       { label: 'Delete', icon: 'i-trash', danger: true, run: async () => { if (armed) await finalizeArmed(); saveNow(); deleteNote(n.id, { fromEditor: true }); } },
     ]);
   },
@@ -377,7 +382,7 @@ async function leaveEditorSilently() {
 document.addEventListener('click', e => {
   const btn = e.target.closest('[data-act]');
   if (btn && !btn.disabled) {
-    if (btn === peekButton && suppressPeekClick && e.detail !== 0) { suppressPeekClick = false; return; }
+    if (btn === peekButton && suppressPeekClick) { suppressPeekClick = false; return; }
     if (btn.dataset.act === 'compose' && btn.dataset.longpressed) { delete btn.dataset.longpressed; return; }
     actions[btn.dataset.act]?.(btn);
     return;
@@ -420,8 +425,8 @@ $('#import-file').addEventListener('change', async e => {
   catch (err) { toast(`Import failed: ${err.message}`); }
 });
 
-/* Hold the editor's More button to show captured text as a temporary overlay. */
-const peekButton = $('[data-act="note-menu"]');
+/* Hold the editor's Share button to show captured text as a temporary overlay. */
+const peekButton = $('[data-act="share"]');
 const peek = $('#editor-peek');
 let peekGesture = null;
 let suppressPeekClick = false;
@@ -462,6 +467,9 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     if (peekGesture?.pointerId === e.pointerId) endPeek();
   });
 }
+peekButton.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') suppressPeekClick = false;
+});
 peekButton.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('blur', endPeek);
 window.addEventListener('pagehide', endPeek);

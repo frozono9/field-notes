@@ -7,7 +7,7 @@ Field Notes uses a paper-colored interface, green controls and a native text are
 ## Normal use
 - Notes are listed under Pinned / Today / Yesterday / Previous 7 Days / Previous 30 Days / month / year. Live search covers visible note text only.
 - New Note is the compose button. Text autosaves (debounced, plus on blur and when the app is backgrounded). Empty notes are discarded when you leave them.
-- Swipe a row left to delete it (a full swipe deletes at once) or right to pin it. The editor's ⋯ menu also has Pin and Delete.
+- Swipe a row left to delete it (a full swipe deletes at once) or right to pin it. The editor's **⋯** menu has Pin, Settings and Delete.
 - Deleted notes go to **Folders → Recently Deleted** for 30 days, with Recover and Delete Permanently. Undo is also offered in a toast.
 - **Folders → Settings** has text size, Export / Import (JSON backup of notes only) and the performer controls.
 - Everything is stored in `localStorage` on the device. The app makes no network requests beyond loading its own files.
@@ -21,7 +21,7 @@ Field Notes uses a paper-colored interface, green controls and a native text are
 2. **Hand off.** Give the phone over with the keyboard up, or let the spectator tap the page. They type normally on the real iOS keyboard. Autocorrect, QuickType suggestions, dictation and other languages' input all work natively. Ask them to finish with a space, return or punctuation if possible.
 3. **Spectator finishes** by tapping **Done** (top right). Done also covers a last word with no space. Tapping **‹ Notes**, Share, Delete or compose also finishes the session. Dismissing the keyboard any other way disguises the trailing word but keeps the session armed, in case they carry on typing.
 4. Every word they finish turns into same-length, much worse gibberish built from their own keystrokes plus nearby-key noise. The saved note, the list, previews and search contain only that gibberish. Ordinary notes are never touched, and nothing on screen reveals the captured text.
-5. **Peek.** With the armed note still open, press and hold the circled **⋯** in the top-right corner for a little under half a second. Captured words appear while you hold. Releasing immediately restores the scrambled version. A short tap opens the normal menu. Words without a resolved keyboard value stay scrambled. The peek also works when reopening a saved performance note, provided its text matches the captured version.
+5. **Peek.** With the armed note still open, press and hold the **Share** icon in the header for a little under half a second. Captured words appear while you hold. Releasing immediately restores the scrambled version. A short tap on Share shares the visible note. The **⋯** button opens the note menu. Words without a resolved keyboard value stay scrambled. The peek also works when reopening a saved performance note, provided its text matches the captured version.
 
 What iOS does with a given typo is up to iOS. "terrscr" may or may not become "terrace". The peek uses what the editor actually contained. Any offline fallback guess is stored separately and stays out of the peek.
 

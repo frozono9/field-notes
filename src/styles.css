@@ -166,7 +166,7 @@ label.row { cursor: pointer; }
   scrollbar-width: none; user-select: none;
 }
 .page-body.peeking #editor { opacity: 0; }
-[data-act="note-menu"] { touch-action: none; -webkit-touch-callout: none; user-select: none; }
+[data-act="share"] { touch-action: none; -webkit-touch-callout: none; user-select: none; }
 :root[data-text-size="small"] { --text-size: 16px; }
 :root[data-text-size="large"] { --text-size: 20px; }
 
