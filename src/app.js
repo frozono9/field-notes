@@ -82,10 +82,11 @@ function show(id, { back = false, instant = false } = {}) {
 }
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+// Top bar colour. Light and dark each have their own <meta> (media query),
+// so the right one applies before this script runs.
 function setThemeColor() {
-  const editor = state.view === 'v-editor';
-  const color = darkQuery.matches ? '#000000' : (editor ? '#ffffff' : '#f2f2f7');
-  $('#theme-color')?.setAttribute('content', color);
+  $('#theme-color')?.setAttribute('content', state.view === 'v-editor' ? '#ffffff' : '#f2f2f7');
+  $('#theme-color-dark')?.setAttribute('content', '#000000');
 }
 darkQuery.addEventListener?.('change', setThemeColor);
 
@@ -779,6 +780,7 @@ notes.tidy();
 renderSettings();
 renderList();
 document.getElementById('v-list').classList.add('active');
+setThemeColor();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   // Home-screen apps are usually resumed, not reloaded, so check for a new
