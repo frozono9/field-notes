@@ -297,9 +297,9 @@ function scheduleScramble() {
 function scrambleNow() {
   clearTimeout(scrambleTimer);
   if (!armed) return;
-  // Mid-composition (IME / marked text): wait for the keyboard to settle.
-  if (armed.engine.composing) { scrambleTimer = setTimeout(scrambleNow, 200); return; }
-  armed.engine.sync(editorSel());
+  // Only the overlay changes; the keyboard's text (even marked/predictive
+  // text mid-composition) is never touched, so this is safe at any moment.
+  if (!armed.engine.composing) armed.engine.sync(editorSel());
   if (armed.engine.scramble()) { renderDecoy(); persistCapture(true); saveNow(); }
 }
 function editorSel() { return { value: ta.value, selectionStart: ta.selectionStart, selectionEnd: ta.selectionEnd }; }
@@ -762,5 +762,18 @@ renderList();
 document.getElementById('v-list').classList.add('active');
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('./sw.js').catch(() => { /* offline support unavailable */ });
+  // Home-screen apps are usually resumed, not reloaded, so check for a new
+  // version on launch/foreground and switch to it as soon as it is installed
+  // (never in the middle of an armed note).
+  let reloadPending = false;
+  const reloadIfIdle = () => {
+    if (armed || document.activeElement === ta) { reloadPending = true; return; }
+    location.reload();
+  };
+  navigator.serviceWorker.register('./sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => { /* offline support unavailable */ });
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) reloadIfIdle(); });
+  ta.addEventListener('blur', () => { if (reloadPending && !armed) setTimeout(() => { if (!armed && document.activeElement !== ta) location.reload(); }, 600); });
 }
