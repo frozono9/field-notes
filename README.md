@@ -2,7 +2,7 @@
 
 An offline, installable iPhone notes PWA with an optional **armed note** for a one-phone typing effect. It is plain static files with no build step and no dependencies, and every path is relative, so it can be served from any GitHub Pages sub-path.
 
-The interface follows iOS Notes: system colours and font, inset grouped lists, the yellow accent, a bold Title first line, and the Notes toolbars. The note is drawn by an overlay above a transparent native text area, so the iPhone keyboard and its autocorrect behave normally.
+The interface follows iOS Notes: system colours and font, inset grouped lists, the yellow accent, a bold Title first line, and the Notes toolbars. The editor is a plain-text contenteditable whose first line is the Title (::first-line), so iOS draws its caret, selection and highlights on the real layout. Armed notes turn off the keyboard's autocorrect and QuickType suggestions so the suggestion bar never shows the real word; the app's own offline correction runs at the pause instead.
 
 ## Normal use
 - Notes are listed under Pinned / Today / Yesterday / Previous 7 Days / Previous 30 Days / month / year. Live search covers visible note text only.

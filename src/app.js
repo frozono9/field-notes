@@ -2,6 +2,7 @@ import { createNotesStore, noteTitle, notePreview, sectionFor } from './notes-st
 import { createCaptureStore } from './capture-store.js';
 import { ArmedEngine } from './armed-engine.js';
 import { tokenize } from './text.js';
+import { plainEditor } from './plain-editor.js';
 
 const PREFS_KEY = 'fieldnotes.prefs.v1';
 const $ = sel => document.querySelector(sel);
@@ -25,10 +26,9 @@ let finishing = false;  // set before the Done/Share blur so it is not treated a
 let saveTimer = 0, captureTimer = 0, scrambleTimer = 0;
 const SCRAMBLE_IDLE_MS = 500; // armed note scrambles after this long without typing
 
-const ta = $('#editor');
+const ta = plainEditor($('#editor'));
 const editorView = $('#v-editor');
 const decoy = $('#editor-decoy');
-const mirror = $('#editor-mirror');
 const pageBody = ta.parentElement;
 
 /* ---------- helpers ---------- */
@@ -151,6 +151,15 @@ function renderSettings() {
 }
 
 /* ---------- editor ---------- */
+/** Armed notes turn off the keyboard's autocorrect and QuickType suggestions:
+ * the suggestion bar would show the real word above the scramble. The app's
+ * own offline correction runs at the pause instead. Must be set before the
+ * keyboard opens; it takes effect on the next focus. */
+function keyboardAssist(on) {
+  ta.setAttribute('autocorrect', on ? 'on' : 'off');
+  ta.setAttribute('spellcheck', on ? 'true' : 'false');
+  ta.setAttribute('autocomplete', on ? 'on' : 'off');
+}
 function openNote(id, { focus = false, isArmed = false, instant = false } = {}) {
   endPeek();
   const n = notes.get(id);
@@ -159,6 +168,7 @@ function openNote(id, { focus = false, isArmed = false, instant = false } = {}) 
   endDeleteReveal(); deleteRevealed.clear();
   ta.value = n.body;
   state.lockStamp = isArmed; // keep the armed stamp unchanged until the note is closed
+  keyboardAssist(!isArmed);
   $('#stamp').textContent = stampText(n.updatedAt, isArmed);
   if (isArmed) {
     armed = { noteId: id, engine: new ArmedEngine({ noteId: id, initialValue: n.body, deferRewrite: true, scrambleAfterIdle: true }) };
@@ -198,71 +208,57 @@ function persistCapture(now = false) {
 /** Text the note currently shows (the decoy overlay while armed). */
 function visibleText() { return armed ? armed.engine.display() : ta.value; }
 
-/** Draw note text into an overlay: first line as the bold Title (as Notes
- * does), optional caret or selection at [a, b). */
+/** Draw note text into an overlay with an optional caret or selection at
+ * [a, b). The first line is styled as the Title by CSS (::first-line), the
+ * same rule the editor uses, so both lay out identically. */
 function paintNote(el, text, sel = null) {
-  const nl = text.indexOf('\n');
-  const titleEnd = nl < 0 ? text.length : nl;
-  const title = document.createElement('span');
-  title.className = 'n-title';
   const frag = document.createDocumentFragment();
-  frag.append(title);
-  const put = (from, to) => {
-    if (from >= to) return;
-    if (from < titleEnd) title.append(text.slice(from, Math.min(to, titleEnd)));
-    if (to > titleEnd) frag.append(text.slice(Math.max(from, titleEnd), to));
-  };
   if (!sel) {
-    put(0, text.length);
+    frag.append(text);
   } else {
     const a = Math.min(sel.a, text.length), b = Math.min(Math.max(sel.b, a), text.length);
-    put(0, a);
-    if (a === b) {
-      const caret = document.createElement('span');
-      caret.className = 'decoy-caret';
-      (a <= titleEnd ? title : frag).append(caret);
-    } else {
-      const span = document.createElement('span');
-      span.className = 'decoy-sel';
-      span.textContent = text.slice(a, b);
-      (b <= titleEnd ? title : frag).append(span);
-    }
-    put(b, text.length);
+    frag.append(text.slice(0, a));
+    const span = document.createElement('span');
+    if (a === b) span.className = 'decoy-caret';
+    else { span.className = 'decoy-sel'; span.textContent = text.slice(a, b); }
+    frag.append(span, text.slice(b));
   }
   if (text.endsWith('\n')) frag.append('\n'); // keep an empty last line visible
   el.replaceChildren(frag);
 }
 
-/* The textarea keeps the real text (transparent); an overlay draws what the
- * note shows. While armed that is the decoy (#editor-decoy), otherwise the
- * note itself (#editor-mirror). Both carry their own caret. */
+/* Ordinary notes show the editor itself. While armed (or during a Delete
+ * peek) the editor's text is transparent and #editor-decoy draws what the
+ * note shows, with its own caret, on the same line layout. */
 function renderDecoy() {
-  const target = armed ? decoy : mirror;
-  const other = armed ? mirror : decoy;
-  if (!other.hidden) { other.hidden = true; other.textContent = ''; }
-  const text = armed ? armed.engine.display() : ta.value;
+  if (!armed && !deleteReveal) {
+    if (!decoy.hidden) { decoy.hidden = true; decoy.textContent = ''; }
+    pageBody.classList.remove('masked');
+    return;
+  }
+  let text = visibleText();
   const focused = document.activeElement === ta;
-  const a = ta.selectionStart ?? text.length;
-  const b = ta.selectionEnd ?? a;
+  let a = ta.selectionStart ?? text.length;
+  let b = ta.selectionEnd ?? a;
   if (deleteReveal && deleteReveal.caret === a && a === b) {
     // Delete peek: the word left of the caret is drawn as what was meant.
     const r = deleteReveal;
-    const shownText = text.slice(0, r.start) + r.word + text.slice(r.end);
-    const c = r.start + r.word.length;
-    paintNote(target, shownText, focused ? { a: c, b: c } : null);
-  } else {
-    if (deleteReveal) endDeleteReveal(false);
-    paintNote(target, text, focused ? { a, b } : null);
+    text = text.slice(0, r.start) + r.word + text.slice(r.end);
+    a = b = r.start + r.word.length;
+  } else if (deleteReveal) {
+    deleteReveal = null;
+    if (!armed) { renderDecoy(); return; }
   }
-  target.hidden = false;
+  paintNote(decoy, text, focused ? { a, b } : null);
+  decoy.hidden = false;
   pageBody.classList.add('masked');
-  target.scrollTop = ta.scrollTop;
+  decoy.scrollTop = ta.scrollTop;
 }
 
 /** Text index under a point in the visible overlay (for caret placement). */
 function overlayIndexAt(x, y) {
-  const el = armed ? decoy : mirror;
-  if (el.hidden || !document.caretRangeFromPoint) return null;
+  const el = decoy;
+  if (!armed || el.hidden || !document.caretRangeFromPoint) return null;
   el.style.pointerEvents = 'auto';
   let range = null;
   try { range = document.caretRangeFromPoint(x, y); } finally { el.style.pointerEvents = ''; }
@@ -326,6 +322,7 @@ function completeArmed() {
   if (ta.value !== out.value) ta.value = out.value;
   captures.save(engine.snapshot());
   armed = null;
+  keyboardAssist(true);
   clearTimeout(scrambleTimer);
   clearTimeout(captureTimer);
   renderDecoy();
@@ -369,7 +366,7 @@ ta.addEventListener('blur', () => {
   renderDecoy();
   if (armed && !finalizing && !finishing) softFinalize(); else if (!finishing) saveNow();
 });
-ta.addEventListener('scroll', () => { (armed ? decoy : mirror).scrollTop = ta.scrollTop; }, { passive: true });
+ta.addEventListener('scroll', () => { decoy.scrollTop = ta.scrollTop; }, { passive: true });
 ta.addEventListener('select', () => renderDecoy());
 document.addEventListener('selectionchange', () => { if (document.activeElement === ta) renderDecoy(); });
 // The overlay's Title line is taller than the textarea's, so place the caret

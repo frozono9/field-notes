@@ -27,14 +27,15 @@ test('manifest is standalone with relative scope/start_url and existing icons', 
   assert.match(html, /viewport-fit=cover/);
 });
 
-test('editor is a native textarea with autocorrect and spellcheck enabled', () => {
-  const tag = html.match(/<textarea[^>]*id="editor"[^>]*>/)[0];
+test('editor is a plain-text contenteditable with native keyboard features for ordinary notes', () => {
+  const tag = html.match(/<div id="editor"[^>]*>/)[0];
+  assert.match(tag, /contenteditable="plaintext-only"/);
   assert.match(tag, /autocorrect="on"/);
   assert.match(tag, /spellcheck="true"/);
   assert.match(tag, /autocapitalize="sentences"/);
-  assert.doesNotMatch(tag, /readonly|contenteditable/);
   assert.match(read('src/styles.css'), /#editor\s*\{[^}]*font-size: var\(--text-size\)/);
   assert.match(read('src/styles.css'), /--text-size: 17px/, 'base size ≥16px avoids iOS focus zoom');
+  assert.match(read('src/styles.css'), /#editor::first-line/, 'first line is the Title on the real editor');
 });
 
 test('no network calls or remote URLs in app code', () => {
@@ -46,5 +47,5 @@ test('no network calls or remote URLs in app code', () => {
 });
 
 test('peek overlay is hidden by default and outside the note editor', () => {
-  assert.match(html, /<\/textarea>\s*<div id="editor-peek" aria-hidden="true" hidden>/);
+  assert.match(html, /<div id="editor"[^>]*><\/div>\s*<div id="editor-peek" aria-hidden="true" hidden>/);
 });

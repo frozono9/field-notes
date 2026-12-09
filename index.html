@@ -104,10 +104,9 @@
       <div class="editor-wrap">
         <div class="stamp" id="stamp"></div>
         <div class="page-body">
-          <textarea id="editor" aria-label="Note text" autocapitalize="sentences" autocorrect="on" spellcheck="true" autocomplete="off" rows="1"></textarea>
+          <div id="editor" role="textbox" aria-multiline="true" aria-label="Note text" contenteditable="plaintext-only" autocapitalize="sentences" autocorrect="on" spellcheck="true" enterkeyhint="enter"></div>
           <div id="editor-peek" aria-hidden="true" hidden></div>
           <div id="editor-decoy" aria-hidden="true" hidden></div>
-          <div id="editor-mirror" aria-hidden="true" hidden></div>
         </div>
       </div>
       <footer class="toolbar editor-toolbar spread">
@@ -175,7 +174,7 @@
           <li><button class="row" data-act="export"><span class="row-label tint-text">Export Notes</span></button></li>
           <li><button class="row" data-act="import"><span class="row-label tint-text">Import Notes</span></button></li>
         </ul>
-        <p class="group-foot" id="about-line">Notes are stored only on this device. Version 13.</p>
+        <p class="group-foot" id="about-line">Notes are stored only on this device. Version 14.</p>
         <input type="file" id="import-file" accept="application/json,.json" hidden>
       </div>
       <footer class="toolbar"><span></span><span class="toolbar-label"></span><span></span></footer>
