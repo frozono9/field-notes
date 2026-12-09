@@ -1,6 +1,7 @@
 import { createNotesStore, noteTitle, notePreview, sectionFor } from './notes-store.js';
 import { createCaptureStore } from './capture-store.js';
 import { ArmedEngine } from './armed-engine.js';
+import { tokenize } from './text.js';
 
 const PREFS_KEY = 'fieldnotes.prefs.v1';
 const $ = sel => document.querySelector(sel);
@@ -154,6 +155,7 @@ function openNote(id, { focus = false, isArmed = false, instant = false } = {}) 
   const n = notes.get(id);
   if (!n) return;
   state.noteId = id;
+  endDeleteReveal(); deleteRevealed.clear();
   ta.value = n.body;
   state.lockStamp = isArmed; // keep the armed stamp unchanged until the note is closed
   $('#stamp').textContent = stampText(n.updatedAt, isArmed);
@@ -241,7 +243,16 @@ function renderDecoy() {
   const focused = document.activeElement === ta;
   const a = ta.selectionStart ?? text.length;
   const b = ta.selectionEnd ?? a;
-  paintNote(target, text, focused ? { a, b } : null);
+  if (deleteReveal && deleteReveal.caret === a && a === b) {
+    // Delete peek: the word left of the caret is drawn as what was meant.
+    const r = deleteReveal;
+    const shownText = text.slice(0, r.start) + r.word + text.slice(r.end);
+    const c = r.start + r.word.length;
+    paintNote(target, shownText, focused ? { a: c, b: c } : null);
+  } else {
+    if (deleteReveal) endDeleteReveal(false);
+    paintNote(target, text, focused ? { a, b } : null);
+  }
   target.hidden = false;
   pageBody.classList.add('masked');
   target.scrollTop = ta.scrollTop;
@@ -352,6 +363,7 @@ async function leaveEditor() {
 
 ta.addEventListener('focus', () => { editorView.classList.add('editing'); renderDecoy(); });
 ta.addEventListener('blur', () => {
+  endDeleteReveal(false);
   editorView.classList.remove('editing');
   renderDecoy();
   if (armed && !finalizing && !finishing) softFinalize(); else if (!finishing) saveNow();
@@ -375,7 +387,47 @@ ta.addEventListener('pointerup', e => {
     renderDecoy();
   }, 0);
 });
-ta.addEventListener('beforeinput', e => { if (armed) armed.engine.beforeInput({ inputType: e.inputType, data: e.data }); });
+/* Delete peek: the first Delete at the end of a scrambled word shows the word
+ * that was meant (keyboard correction or offline guess) instead of deleting;
+ * the next Delete brings the scramble back and deletes one character. Each
+ * word reveals once. Works while armed and after Done, as long as the note
+ * has only been shortened from the end since. */
+let deleteReveal = null;          // { start, end, word, caret }
+const deleteRevealed = new Set(); // word starts already revealed in this note
+function endDeleteReveal(render = true) {
+  if (!deleteReveal) return;
+  deleteReveal = null;
+  if (render) renderDecoy();
+}
+function deletePeekCandidate() {
+  const caret = ta.selectionStart;
+  if (caret !== ta.selectionEnd || !caret) return null;
+  const snap = armed ? armed.engine.snapshot()
+    : captures.history().find(x => x.noteId === state.noteId && x.state === 'final');
+  if (!snap || typeof snap.peekText !== 'string') return null;
+  const shown = visibleText();
+  if (!snap.shownText.startsWith(shown)) return null;
+  const tokens = tokenize(snap.shownText);
+  const i = tokens.findIndex(t => t.end === caret);
+  if (i < 0 || deleteRevealed.has(tokens[i].start)) return null;
+  const peekTok = tokenize(snap.peekText)[i];
+  if (!peekTok || peekTok.text === tokens[i].text) return null;
+  return { start: tokens[i].start, end: tokens[i].end, word: peekTok.text, caret };
+}
+ta.addEventListener('beforeinput', e => {
+  if (e.inputType === 'deleteContentBackward' && !deleteReveal && !(armed && armed.engine.composing)) {
+    const hit = deletePeekCandidate();
+    if (hit) {
+      e.preventDefault();
+      deleteRevealed.add(hit.start);
+      deleteReveal = hit;
+      renderDecoy();
+      return;
+    }
+  }
+  if (deleteReveal) endDeleteReveal(false); // next key: back to the scramble, then the edit runs
+  if (armed) armed.engine.beforeInput({ inputType: e.inputType, data: e.data });
+});
 ta.addEventListener('compositionstart', () => { if (armed) armed.engine.compositionStart(); });
 ta.addEventListener('compositionend', () => {
   if (!armed) return;
