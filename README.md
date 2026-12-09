@@ -1,0 +1,92 @@
+# Field Notes
+
+An offline, installable iPhone notes PWA with an optional **armed note** for a one-phone typing effect. It is plain static files with no build step and no dependencies, and every path is relative, so it can be served from any GitHub Pages sub-path.
+
+Field Notes uses a paper-colored interface, green controls and a native text area. Standard notes support plain text. The iPhone keyboard controls autocorrect and its suggestion bar.
+
+## Normal use
+- Notes are listed under Pinned / Today / Yesterday / Previous 7 Days / Previous 30 Days / month / year. Live search covers visible note text only.
+- New Note is the compose button. Text autosaves (debounced, plus on blur and when the app is backgrounded). Empty notes are discarded when you leave them.
+- Swipe a row left to delete it (a full swipe deletes at once) or right to pin it. The editor's ⋯ menu also has Pin and Delete.
+- Deleted notes go to **Folders → Recently Deleted** for 30 days, with Recover and Delete Permanently. Undo is also offered in a toast.
+- **Folders → Settings** has text size, Export / Import (JSON backup of notes only) and the performer controls.
+- Everything is stored in `localStorage` on the device. The app makes no network requests beyond loading its own files.
+
+## Performing
+1. **Set up (performer).** Use either method:
+   - **Folders → Settings → Start Armed Note**, or
+   - enable **Long-Press New Note to Arm** once, then long-press the compose button (about 0.65 s) anywhere.
+
+   Either way, a blank note opens that looks like any new note. **Performer's cue:** an armed note's date stamp has no "at" (`9 December 2026 19:04` instead of `9 December 2026 at 19:04`).
+2. **Hand off.** Give the phone over with the keyboard up, or let the spectator tap the page. They type normally on the real iOS keyboard. Autocorrect, QuickType suggestions, dictation and other languages' input all work natively. Ask them to finish with a space, return or punctuation if possible.
+3. **Spectator finishes** by tapping **Done** (top right). Done also covers a last word with no space. Tapping **‹ Notes**, Share, Delete or compose also finishes the session. Dismissing the keyboard any other way disguises the trailing word but keeps the session armed, in case they carry on typing.
+4. Every word they finish turns into same-length, much worse gibberish built from their own keystrokes plus nearby-key noise. The saved note, the list, previews and search contain only that gibberish. Ordinary notes are never touched, and nothing on screen reveals the captured text.
+5. **Peek.** With the armed note still open, press and hold the circled **⋯** in the top-right corner for a little under half a second. Captured words appear while you hold. Releasing immediately restores the scrambled version. A short tap opens the normal menu. Words without a resolved keyboard value stay scrambled. The peek also works when reopening a saved performance note, provided its text matches the captured version.
+
+What iOS does with a given typo is up to iOS. "terrscr" may or may not become "terrace". The peek uses what the editor actually contained. Any offline fallback guess is stored separately and stays out of the peek.
+
+## How capture works (and its limits)
+The engine (`src/armed-engine.js`) is DOM-free. After every native `input` event (and after `compositionend` or Done) it diffs the real textarea value and keeps a per-character map of which words it has already captured.
+- A word is captured only once a committed delimiter follows it (space, punctuation, newline) and the caret has left it, or at Done/blur. IME composition is never touched mid-composition.
+- `typed` is the last keystroke-level snapshot of that word. Single-character `insertText` and deletions count as keystrokes. Replacement events (`insertReplacementText`, multi-character inserts, paste) do not, so an autocorrect swap shows up as a difference.
+- These iOS-style orderings all work: replacement first and then the space; replacement and space in one event; and space first with the swap immediately after.
+- Statuses are conservative:
+
+| status | meaning |
+|---|---|
+| `changed-at-commit` | The editor value differed from the typed trace when it was committed. This looks like native autocorrect or a suggestion, but it is an observation, not a guarantee of cause. |
+| `unchanged-at-commit` | Committed by a delimiter exactly as typed. |
+| `untraced` | Appeared without keystrokes (paste, dictation, tapping a prediction), so a correction can't be determined. |
+| `unresolved` | Never committed by the keyboard (Done or blur with no delimiter), edited after capture, or merged with another word. |
+
+- Raw or guessed text is never labelled as a confirmed correction. An optional **local offline fallback** (`src/fallback.js`) works only on `unresolved`/`untraced` words: a keyboard-weighted nearest match against a small common-word list. It contains no hand-written typo mappings. Its result is stored only in `word.guess` as `{word, distance, source: "local-fallback", confirmed: false}` and is never written into `text`/`resolvedText`.
+- Text that was already in the note when it was armed is never modified.
+- Reloading or killing the app mid-session ends it. The stored snapshot is marked `interrupted`. An unfinished draft may be dropped to keep unmasked typing out of the notes list.
+- Not yet verified on a physical iPhone. Desktop tests cannot reproduce iOS autocorrect, so rehearse on the actual phone, iOS version and keyboard settings you'll perform with.
+
+## Integration API (on-device only)
+| key / API | content |
+|---|---|
+| `localStorage['fieldnotes.capture.latest.v1']` | Latest session snapshot (JSON) |
+| `localStorage['fieldnotes.capture.history.v1']` | Array of snapshots, newest first, max 20 |
+| `window.fieldNotesCapture.latest()` / `.history()` / `.clear()` | Same data, for same-origin code |
+
+Snapshot shape:
+```jsonc
+{
+  "schema": "field-notes.capture", "version": 1,
+  "sessionId": "s-…", "noteId": "n-…",
+  "state": "armed | paused | final | interrupted",
+  "startedAt": 0, "updatedAt": 0, "finalizedAt": 0,
+  "text": "my terrace wrld",          // editor values as captured (in-progress text as typed)
+  "resolvedText": "my terrace [?]",   // only delimiter-committed words; others "[?]"
+  "shownText": "ny tetwsxe wfxb",   // matches the visible note after finalization
+  "peekText": "my terrace wfxb",   // resolved words appear temporarily while held
+  "lastWord": { "observed": "wrld", "status": "unresolved", "guess": { "word": "world", "confirmed": false, "source": "local-fallback", "distance": 1 } },
+  "words": [{ "index": 0, "observed": "terrace", "typed": "terrscr", "shown": "tetwsxe",
+              "status": "changed-at-commit", "reason": "delimiter", "committedBy": "delimiter",
+              "delimiter": " ", "guess": null, "capturedAt": 0 }],
+  "discardedWords": 0
+}
+```
+Other keys: notes are under `fieldnotes.notes.v1` and prefs under `fieldnotes.prefs.v1`. Notes export never includes captures. Settings → Clear Stored Sessions wipes both capture keys.
+
+## Install on iPhone
+Serve over HTTPS (GitHub Pages works). Open the URL in Safari, then Share → **Add to Home Screen**. Enable **Open as Web App**, tap **Add**, and launch it from the icon. A home-screen app has its own storage, separate from Safari tabs, so arm and perform inside the installed app. Open it once while online so the service worker caches everything. After that it works in Airplane Mode.
+
+Deploying an update: change `CACHE_VERSION` in `sw.js`. Installed copies pick up the new version on the next launch or the one after.
+
+## Test
+```sh
+npm test                 # node --test tests/*.test.mjs  (Node 20+; no dependencies)
+npm run serve            # python3 -m http.server 8080 → http://localhost:8080/
+```
+- `tests/armed-engine.test.mjs`: the autocorrect orderings, Done without a space, blur, IME, paste, delete/edit, the double-space period, pre-existing text, and a leak check.
+- `tests/gibberish.test.mjs`: same length, ≥50–60 % different, not a real word, case and apostrophes kept, deterministic, and the fallback is unconfirmed with no baked mappings.
+- `tests/stores.test.mjs`: notes CRUD, search, pin, trash, import/export, separate capture keys, and an end-to-end check that no captured text appears in notes or search.
+- `tests/service-worker.test.mjs`: the SW in a VM sandbox. Precache, offline navigation and assets, cross-origin ignored, old caches cleaned.
+- `tests/static.test.mjs`: relative paths, everything precached, manifest, the textarea's autocorrect attributes, no network APIs or remote URLs in app code, hidden peek markup.
+- Optional browser smoke test (real DOM in desktop Chrome, iPhone viewport). It includes an armed run and an offline reload through the service worker:
+  `PUPPETEER_CORE=/path/to/node_modules/puppeteer-core node scripts/smoke-browser.mjs` (optional `CHROME=` path to the browser binary).
+
+`node scripts/make-icons.mjs` regenerates the icons.

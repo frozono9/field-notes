@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Field Notes</title>
+  <meta name="description" content="Offline notes for iPhone.">
+  <meta name="theme-color" content="#f2efe7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#151d19" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Field Notes">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="stylesheet" href="./src/styles.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-back" viewBox="0 0 12 21"><path d="M10 1.5 1.8 10.5 10 19.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-chev" viewBox="0 0 8 14"><path d="M1.5 1.5 6.5 7l-5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="7.4" cy="12" r="1.45" fill="currentColor"/><circle cx="12" cy="12" r="1.45" fill="currentColor"/><circle cx="16.6" cy="12" r="1.45" fill="currentColor"/></symbol>
+      <symbol id="i-compose" viewBox="0 0 26 26"><path d="M12.5 3.6H7.2A3.6 3.6 0 0 0 3.6 7.2v11.6a3.6 3.6 0 0 0 3.6 3.6h11.6a3.6 3.6 0 0 0 3.6-3.6v-5.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m20.6 2.9 2.5 2.5-9.8 9.8-3.4.9.9-3.4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+      <symbol id="i-share" viewBox="0 0 22 26"><path d="M11 2v14M6.4 6.4 11 1.8l4.6 4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.5 10H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V12a2 2 0 0 0-2-2h-2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+      <symbol id="i-search" viewBox="0 0 16 16"><circle cx="6.8" cy="6.8" r="5.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m10.7 10.7 4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 26 22"><path d="M2 5a2.5 2.5 0 0 1 2.5-2.5h5.3l2.4 2.6h9.3A2.5 2.5 0 0 1 24 7.6v10.9a2.5 2.5 0 0 1-2.5 2.5h-17A2.5 2.5 0 0 1 2 18.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M2 9h22" stroke="currentColor" stroke-width="1.6"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 22 24"><path d="M2 5.5h18M8 5.5V3.3c0-.7.6-1.3 1.3-1.3h3.4c.7 0 1.3.6 1.3 1.3v2.2M4.5 5.5l1 15c.1 1 .9 1.7 1.9 1.7h7.2c1 0 1.8-.7 1.9-1.7l1-15M9 10v8M13 10v8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 20 24"><path d="M6 2h8l-1 7 4 4v1.5H3V13l4-4zM10 14.5V22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    </defs>
+  </svg>
+
+  <div id="app">
+    <!-- Folders -->
+    <section class="view" id="v-folders" aria-label="Folders">
+      <header class="nav">
+        <span class="nav-side"></span>
+        <span class="nav-title">Folders</span>
+        <span class="nav-side right"></span>
+      </header>
+      <div class="scroll">
+        <h1 class="large-title">Folders</h1>
+        <h2 class="group-title">On This Device</h2>
+        <ul class="group">
+          <li><button class="row" data-act="open-notes"><svg class="row-icon tint"><use href="#i-folder"/></svg><span class="row-label">Notes</span><span class="row-value" id="count-notes">0</span><svg class="chev"><use href="#i-chev"/></svg></button></li>
+          <li><button class="row" data-act="open-trash"><svg class="row-icon tint"><use href="#i-trash"/></svg><span class="row-label">Recently Deleted</span><span class="row-value" id="count-trash">0</span><svg class="chev"><use href="#i-chev"/></svg></button></li>
+        </ul>
+        <ul class="group">
+          <li><button class="row" data-act="open-settings"><svg class="row-icon tint"><use href="#i-gear"/></svg><span class="row-label">Settings</span><span class="row-value"></span><svg class="chev"><use href="#i-chev"/></svg></button></li>
+        </ul>
+      </div>
+      <footer class="toolbar">
+        <span aria-hidden="true"></span>
+        <span class="toolbar-label"></span>
+        <button class="icon-btn" data-act="compose" aria-label="New Note"><svg><use href="#i-compose"/></svg></button>
+      </footer>
+    </section>
+
+    <!-- Note list -->
+    <section class="view" id="v-list" aria-label="Field Notes">
+      <header class="nav">
+        <button class="back" data-act="to-folders"><svg><use href="#i-back"/></svg><span>Folders</span></button>
+        <span class="nav-title">Field Notes</span>
+        <span class="nav-side right"><button class="icon-btn" data-act="list-menu" aria-label="More"><svg><use href="#i-more"/></svg></button></span>
+      </header>
+      <div class="scroll" id="list-scroll">
+        <h1 class="large-title">Field Notes</h1>
+        <label class="search">
+          <svg class="s-glass"><use href="#i-search"/></svg>
+          <input id="search" type="search" placeholder="Search" autocomplete="off" enterkeyhint="search">
+        </label>
+        <div id="list"></div>
+      </div>
+      <footer class="toolbar">
+        <span class="icon-btn" aria-hidden="true"></span>
+        <span class="toolbar-label" id="note-count">No Notes</span>
+        <button class="icon-btn" data-act="compose" id="compose" aria-label="New Note"><svg><use href="#i-compose"/></svg></button>
+      </footer>
+    </section>
+
+    <!-- Editor -->
+    <section class="view editor-view" id="v-editor" aria-label="Note">
+      <header class="nav">
+        <button class="back" data-act="editor-back" data-keepfocus><svg><use href="#i-back"/></svg><span>Notes</span></button>
+        <span class="nav-title"></span>
+        <span class="nav-side right">
+          <button class="icon-btn" data-act="share" data-keepfocus aria-label="Share"><svg><use href="#i-share"/></svg></button>
+          <button class="icon-btn" data-act="note-menu" data-keepfocus aria-label="More"><svg><use href="#i-more"/></svg></button>
+          <button class="text-btn done" data-act="done" data-keepfocus>Done</button>
+        </span>
+      </header>
+      <div class="editor-wrap">
+        <div class="stamp" id="stamp"></div>
+        <div class="page-body">
+          <textarea id="editor" aria-label="Note text" autocapitalize="sentences" autocorrect="on" spellcheck="true" autocomplete="off" rows="1"></textarea>
+          <div id="editor-peek" aria-hidden="true" hidden></div>
+        </div>
+      </div>
+      <footer class="toolbar editor-toolbar">
+        <span class="icon-btn" aria-hidden="true"></span>
+        <span class="toolbar-label"></span>
+        <button class="icon-btn" data-act="compose" aria-label="New Note"><svg><use href="#i-compose"/></svg></button>
+      </footer>
+    </section>
+
+    <!-- Recently deleted -->
+    <section class="view" id="v-trash" aria-label="Recently Deleted">
+      <header class="nav">
+        <button class="back" data-act="to-folders"><svg><use href="#i-back"/></svg><span>Folders</span></button>
+        <span class="nav-title">Recently Deleted</span>
+        <span class="nav-side right"></span>
+      </header>
+      <div class="scroll">
+        <h1 class="large-title">Recently Deleted</h1>
+        <p class="hint">Notes are available here for 30 days. After that time, notes will be permanently deleted.</p>
+        <div id="trash-list"></div>
+      </div>
+      <footer class="toolbar"><span></span><span class="toolbar-label" id="trash-count"></span><span></span></footer>
+    </section>
+
+    <!-- Settings -->
+    <section class="view" id="v-settings" aria-label="Settings">
+      <header class="nav">
+        <button class="back" data-act="to-folders"><svg><use href="#i-back"/></svg><span>Folders</span></button>
+        <span class="nav-title">Settings</span>
+        <span class="nav-side right"></span>
+      </header>
+      <div class="scroll">
+        <h1 class="large-title">Settings</h1>
+
+        <h2 class="group-title small">Text Size</h2>
+        <div class="group pad">
+          <div class="segmented" role="radiogroup" id="text-size">
+            <button data-size="small" role="radio">Small</button>
+            <button data-size="default" role="radio">Default</button>
+            <button data-size="large" role="radio">Large</button>
+          </div>
+        </div>
+
+        <h2 class="group-title small">Performance</h2>
+        <ul class="group">
+          <li><button class="row" data-act="arm"><span class="row-label tint-text">Start Armed Note</span></button></li>
+          <li><label class="row"><span class="row-label">Long-Press New Note to Arm</span><input type="checkbox" class="switch" id="pref-longpress"></label></li>
+          <li><div class="row"><span class="row-label">Stored Sessions</span><span class="row-value" id="capture-count">0</span></div></li>
+          <li><button class="row" data-act="clear-captures"><span class="row-label danger">Clear Stored Sessions</span></button></li>
+        </ul>
+        <p class="group-foot">Starts a blank note that looks and types like any other. Hand the phone over; the spectator types and taps Done. Every word they finish is disguised on screen. What the keyboard actually committed is kept on this device only, outside your notes.</p>
+
+        <h2 class="group-title small">Data</h2>
+        <ul class="group">
+          <li><button class="row" data-act="export"><span class="row-label tint-text">Export Notes</span></button></li>
+          <li><button class="row" data-act="import"><span class="row-label tint-text">Import Notes</span></button></li>
+        </ul>
+        <p class="group-foot" id="about-line">Notes are stored only on this device.</p>
+        <input type="file" id="import-file" accept="application/json,.json" hidden>
+      </div>
+      <footer class="toolbar"><span></span><span class="toolbar-label"></span><span></span></footer>
+    </section>
+  </div>
+
+  <div id="scrim" hidden></div>
+  <div id="menu" class="menu" role="menu" hidden></div>
+  <div id="sheet" class="sheet" role="dialog" hidden><div class="sheet-group" id="sheet-actions"></div><div class="sheet-group"><button class="sheet-btn bold" data-sheet="cancel">Cancel</button></div></div>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
