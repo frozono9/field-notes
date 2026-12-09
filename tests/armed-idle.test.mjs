@@ -157,3 +157,21 @@ test('typoWord: about 67% of letters change across many words', () => {
   const rate = changed / total;
   assert.ok(rate > 0.58 && rate < 0.74, `rate ${rate.toFixed(3)}`);
 });
+
+test('idle: autocorrect first, then scramble; the correction is what gets saved', () => {
+  const ed = idle();
+  ed.type('Tesring');
+  pause(ed);
+  const s = shown(ed);
+  // the gibberish is a mistype of the corrected word
+  let changed = 0;
+  for (let i = 0; i < 7; i++) if (s[i] !== 'Testing'[i]) { changed++; assert.ok(areNeighbours('Testing'[i].toLowerCase(), s[i].toLowerCase()), s); }
+  assert.ok(changed >= 1 && changed < 7, s);
+  ed.done();
+  const snap = ed.snap();
+  assert.equal(snap.correctedText, 'Testing');
+  assert.equal(snap.peekText, 'Testing');
+  assert.equal(snap.lastWord.corrected, 'Testing');
+  assert.equal(snap.words[0].corrected, 'Testing');
+  assert.equal(snap.words[0].observed, 'Tesring', 'raw keystrokes kept for reference');
+});

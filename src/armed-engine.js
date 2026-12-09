@@ -328,7 +328,7 @@ export class ArmedEngine {
 
   /** Captured decoy: identical to what was on screen while typing, unless that happens to be a word. */
   #decoyFor(observed, start, typed) {
-    if (this.idleMode) return typoWord(observed, `${this.sessionId}|${start}`);
+    if (this.idleMode) return typoWord(this.#corrected(observed), `${this.sessionId}|${start}`);
     const d = decoyWord(observed, start, this.sessionId);
     const lower = d.toLowerCase();
     if ([...observed].length > 1 && (isKnownWord(d) || (typed && lower === typed.toLowerCase()))) {
@@ -354,7 +354,7 @@ export class ArmedEngine {
     rec.reason = 'edited-after-capture';
     rec.edited = true;
     // In overlay mode w.text is the real (undisguised) text: never show it.
-    rec.shown = this.idleMode ? typoWord(w.text, `${this.sessionId}|${w.start}`)
+    rec.shown = this.idleMode ? typoWord(this.#corrected(w.text), `${this.sessionId}|${w.start}`)
       : this.defer ? decoyWord(w.text, w.start, this.sessionId) : w.text;
     rec.current = w.text;
     for (const id of rest) {
@@ -452,9 +452,16 @@ export class ArmedEngine {
     if (this.idleMode) {
       let end = start;
       while (end < v.length && this.#inToken(v, end, start)) end++;
-      return typoWord(v.slice(start, end), `${this.sessionId}|${start}`)[k - start] ?? v[k];
+      return typoWord(this.#corrected(v.slice(start, end)), `${this.sessionId}|${start}`)[k - start] ?? v[k];
     }
     return decoyChar(v[k], `${this.sessionId}|${start}|${v.slice(start, k + 1)}`);
+  }
+
+  /** Autocorrect first, then scramble: the base for the scramble is the
+   * corrected word when it has the same length (the overlay maps 1:1). */
+  #corrected(text) {
+    const g = this.guesser ? this.guesser(text) : null;
+    return g && g.word.length === text.length ? g.word : text;
   }
 
   #inToken(v, i, start) {
@@ -516,7 +523,8 @@ export class ArmedEngine {
   }
 
   snapshot() {
-    const words = this.orderedWords().map((r, index) => ({ index, ...r }));
+    const correctedOf = r => (r.status === STATUS.CHANGED ? r.observed : (this.guesser?.(r.observed)?.word || r.observed));
+    const words = this.orderedWords().map((r, index) => ({ index, ...r, corrected: correctedOf(r) }));
     const last = words[words.length - 1] || null;
     return {
       schema: 'field-notes.capture',
@@ -531,7 +539,8 @@ export class ArmedEngine {
       resolvedText: this.#shadow('resolved'),
       shownText: this.display(),
       peekText: this.#shadow('peek'),
-      lastWord: last ? { observed: last.observed, status: last.status, guess: last.guess } : null,
+      lastWord: last ? { observed: last.observed, corrected: last.corrected, status: last.status, guess: last.guess } : null,
+      correctedText: this.idleMode ? this.#idlePeek() : this.#shadow('peek'),
       words,
       discardedWords: [...this.words.values()].filter(r => r.removed).length,
     };
