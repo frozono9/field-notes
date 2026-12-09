@@ -211,6 +211,10 @@ label.row { cursor: pointer; padding-top: 6px; padding-bottom: 6px; }
 .page-body.peeking #editor-decoy { visibility: hidden; }
 .page-body.peeking #editor { opacity: 0; }
 .decoy-caret { position: relative; }
+.decoy-caret.in-title { font-size: 28px; line-height: 34px; }
+.decoy-caret.in-title::after { top: 0; height: 1.18em; } /* matches the native Title caret */
+:root[data-text-size="small"] .decoy-caret.in-title { font-size: 26px; line-height: 32px; }
+:root[data-text-size="large"] .decoy-caret.in-title { font-size: 31px; line-height: 38px; }
 .decoy-caret::after {
   content: ""; position: absolute; left: -1px; top: -0.05em; width: 2px; height: 1.2em;
   border-radius: 1px; background: var(--tint); animation: decoy-blink 1s steps(1, end) 0.5s infinite;

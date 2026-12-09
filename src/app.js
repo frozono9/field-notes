@@ -222,9 +222,23 @@ function paintNote(el, text, sel = null) {
     if (a === b) span.className = 'decoy-caret';
     else { span.className = 'decoy-sel'; span.textContent = text.slice(a, b); }
     frag.append(span, text.slice(b));
+    // ::first-line does not size the drawn caret, so mark it when it sits on
+    // the Title line (only the first visual line is the Title).
+    const nl = text.indexOf('\n');
+    if (a === b && (nl < 0 || a <= nl)) span.classList.add('in-title');
   }
   if (text.endsWith('\n')) frag.append('\n'); // keep an empty last line visible
   el.replaceChildren(frag);
+  const caret = el.querySelector('.decoy-caret.in-title');
+  if (caret && text.length) {
+    // A wrapped Title continues at body size: undo the mark past the first line.
+    const r = document.createRange();
+    const first = el.firstChild;
+    if (first && first.nodeType === Node.TEXT_NODE && first.length) {
+      r.setStart(first, 0); r.setEnd(first, 1);
+      if (caret.getBoundingClientRect().top - r.getBoundingClientRect().bottom > 4) caret.classList.remove('in-title');
+    }
+  }
 }
 
 /* Ordinary notes show the editor itself. While armed (or during a Delete

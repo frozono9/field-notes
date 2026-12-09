@@ -189,5 +189,5 @@ test('app wiring: armed engine uses overlay mode; saves, Share and peek use the 
   assert.match(app, /snapshot\.shownText !== shown/);
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /<div id="editor-decoy" aria-hidden="true" hidden><\/div>/);
-  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /CACHE_VERSION = 'field-notes-v14'/);
+  assert.match(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /CACHE_VERSION = 'field-notes-v15'/);
 });
