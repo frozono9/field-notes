@@ -41,6 +41,7 @@
       <symbol id="i-markup" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.2 17.6V12l2.8-5.6 2.8 5.6v5.6M9.2 12h5.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M11.1 8.2h1.8" stroke="currentColor" stroke-width="1.6"/></symbol>
       <symbol id="i-table" viewBox="0 0 24 22"><rect x="2" y="2" width="20" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2 8h20M2 14h20M9 8v12M15 8v12" stroke="currentColor" stroke-width="1.5"/></symbol>
       <symbol id="i-format" viewBox="0 0 28 20"><text x="0" y="17" font-family="-apple-system, system-ui, sans-serif" font-size="19" font-weight="500" fill="currentColor">Aa</text></symbol>
+      <symbol id="i-updown" viewBox="0 0 10 16"><path d="M1.6 5.6 5 2.2l3.4 3.4M1.6 10.4 5 13.8l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="i-xmark" viewBox="0 0 16 16"><path d="m2.4 2.4 11.2 11.2M13.6 2.4 2.4 13.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     </defs>
   </svg>
@@ -165,10 +166,21 @@
           <li><button class="row" data-act="arm"><span class="row-label tint-text">Start Armed Note</span></button></li>
           <li><label class="row"><span class="row-label">Arm Every New Note</span><input type="checkbox" class="switch" id="pref-armall"></label></li>
           <li><label class="row"><span class="row-label">Long-Press New Note to Arm</span><input type="checkbox" class="switch" id="pref-longpress"></label></li>
+          <li><label class="row pick" id="row-scramble-delay"><span class="row-label">Scramble After</span><span class="row-value" data-for="pref-scramble-delay"></span><svg class="updown"><use href="#i-updown"/></svg><select class="row-select" id="pref-scramble-delay"><option value="300">0.3 s</option><option value="500">0.5 s</option><option value="750">0.75 s</option><option value="1000">1 s</option><option value="1500">1.5 s</option><option value="2000">2 s</option><option value="3000">3 s</option></select></label></li>
           <li><div class="row"><span class="row-label">Stored Sessions</span><span class="row-value" id="capture-count">0</span></div></li>
           <li><button class="row" data-act="clear-captures"><span class="row-label danger">Clear Stored Sessions</span></button></li>
         </ul>
-        <p class="group-foot">Starts a blank note that looks and types like any other. Hand the phone over; the spectator types normally. Half a second after they stop typing, everything they typed is disguised on screen. Hold Share to see what they meant. Captures stay on this device, outside your notes.</p>
+        <p class="group-foot">Starts a blank note that looks and types like any other. Hand the phone over; the spectator types normally. Once they stop typing for the Scramble After time, everything they typed is disguised on screen. Captures stay on this device, outside your notes.</p>
+
+        <h2 class="group-title small">Peeks</h2>
+        <ul class="group">
+          <li><label class="row"><span class="row-label">Hold Share</span><input type="checkbox" class="switch" id="pref-sharepeek"></label></li>
+          <li><label class="row"><span class="row-label">First Delete</span><input type="checkbox" class="switch" id="pref-deletepeek"></label></li>
+          <li><label class="row"><span class="row-label">Word in Date</span><input type="checkbox" class="switch" id="pref-datepeek"></label></li>
+          <li><label class="row pick" id="row-date-delay"><span class="row-label">Date Changes After</span><span class="row-value" data-for="pref-date-delay"></span><svg class="updown"><use href="#i-updown"/></svg><select class="row-select" id="pref-date-delay"><option value="500">0.5 s</option><option value="1000">1 s</option><option value="2000">2 s</option><option value="3000">3 s</option><option value="5000">5 s</option><option value="10000">10 s</option></select></label></li>
+          <li><label class="row pick" id="row-date-hold"><span class="row-label">Date Changes Back After</span><span class="row-value" data-for="pref-date-hold"></span><svg class="updown"><use href="#i-updown"/></svg><select class="row-select" id="pref-date-hold"><option value="500">0.5 s</option><option value="1000">1 s</option><option value="2000">2 s</option><option value="3000">3 s</option><option value="5000">5 s</option><option value="10000">10 s</option></select></label></li>
+        </ul>
+        <p class="group-foot">Hold Share: hold the Share icon to see the note as they meant it. First Delete: at the end of a scrambled word, the first Delete shows the real word; the next ones delete as usual. Word in Date: a while after the scramble, the month in the date above the note becomes their word (10 Building 2026 11:10), then changes back.</p>
 
         <h2 class="group-title small">Data</h2>
         <ul class="group">
@@ -176,7 +188,7 @@
           <li><button class="row" data-act="export"><span class="row-label tint-text">Export Notes</span></button></li>
           <li><button class="row" data-act="import"><span class="row-label tint-text">Import Notes</span></button></li>
         </ul>
-        <p class="group-foot" id="about-line">Sample Notes fills the list with everyday notes so the app looks used; turning it off removes them (any you edited are kept). Notes are stored only on this device. Version 17.</p>
+        <p class="group-foot" id="about-line">Sample Notes fills the list with everyday notes so the app looks used; turning it off removes them (any you edited are kept). Notes are stored only on this device. Version 18.</p>
         <input type="file" id="import-file" accept="application/json,.json" hidden>
       </div>
       <footer class="toolbar"><span></span><span class="toolbar-label"></span><span></span></footer>

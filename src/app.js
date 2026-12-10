@@ -4,6 +4,7 @@ import { ArmedEngine } from './armed-engine.js';
 import { tokenize } from './text.js';
 import { plainEditor } from './plain-editor.js';
 import { sampleNotes } from './sample-notes.js';
+import { stampText, dateWord } from './stamp.js';
 
 const PREFS_KEY = 'fieldnotes.prefs.v1';
 const $ = sel => document.querySelector(sel);
@@ -19,13 +20,19 @@ window.fieldNotesCapture = Object.freeze({
   clear: () => captures.clear(),
 });
 
-const prefs = Object.assign({ textSize: 'default', longPressArm: false, armNewNotes: true }, readJSON(PREFS_KEY));
-const state = { view: 'v-list', noteId: null, search: '', lockStamp: false };
+const PREF_DEFAULTS = {
+  textSize: 'default', longPressArm: false, armNewNotes: true,
+  scrambleDelay: 500,               // ms without typing before the scramble
+  sharePeek: true, deletePeek: true, // peek switches
+  datePeek: true, dateDelay: 2000, dateHold: 3000, // word in the date: after / back after (ms)
+};
+const prefs = Object.assign({}, PREF_DEFAULTS, readJSON(PREFS_KEY));
+const state = { view: 'v-list', noteId: null, search: '', lockStamp: false, stampTs: 0 };
+const PICKERS = [['scramble-delay', 'scrambleDelay'], ['date-delay', 'dateDelay'], ['date-hold', 'dateHold']];
 let armed = null;       // { engine, noteId }
 let finalizing = null;
 let finishing = false;  // set before the Done/Share blur so it is not treated as a plain keyboard dismissal
 let saveTimer = 0, captureTimer = 0, scrambleTimer = 0;
-const SCRAMBLE_IDLE_MS = 500; // armed note scrambles after this long without typing
 
 const ta = plainEditor($('#editor'));
 const editorView = $('#v-editor');
@@ -53,17 +60,15 @@ function rowWhen(ts) {
   if (now - ts < 7 * 86400000) return d.toLocaleDateString(undefined, { weekday: 'long' });
   return d.toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
-function stampText(ts, isArmed) {
-  const d = new Date(ts);
-  const date = d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  // Performer cue: an armed note's stamp omits the word "at".
-  return isArmed ? `${date} ${time}` : `${date} at ${time}`;
+// Performer cue: an armed note's stamp omits the word "at" (see stamp.js).
+function renderStamp(month = null) {
+  $('#stamp').textContent = stampText(state.stampTs, state.lockStamp, month);
 }
 
 /* ---------- navigation ---------- */
 function show(id, { back = false, instant = false } = {}) {
   endPeek();
+  if (id !== 'v-editor') endDatePeek();
   const prev = document.getElementById(state.view);
   const next = document.getElementById(id);
   if (prev === next) return;
@@ -149,6 +154,19 @@ function renderSettings() {
   document.querySelectorAll('#text-size button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.size === prefs.textSize)));
   $('#pref-longpress').checked = !!prefs.longPressArm;
   $('#pref-armall').checked = prefs.armNewNotes !== false;
+  $('#pref-sharepeek').checked = !!prefs.sharePeek;
+  $('#pref-deletepeek').checked = !!prefs.deletePeek;
+  $('#pref-datepeek').checked = !!prefs.datePeek;
+  for (const [id, key] of PICKERS) {
+    const sel = $(`#pref-${id}`);
+    if (![...sel.options].some(o => Number(o.value) === prefs[key])) prefs[key] = PREF_DEFAULTS[key];
+    sel.value = String(prefs[key]);
+    $(`[data-for="pref-${id}"]`).textContent = sel.selectedOptions[0]?.textContent || '';
+  }
+  for (const id of ['date-delay', 'date-hold']) {
+    $(`#row-${id}`).classList.toggle('off', !prefs.datePeek);
+    $(`#pref-${id}`).disabled = !prefs.datePeek;
+  }
   $('#pref-samples').checked = notes.hasSamples();
   $('#capture-count').textContent = captures.count();
 }
@@ -165,6 +183,7 @@ function keyboardAssist(on) {
 }
 function openNote(id, { focus = false, isArmed = false, instant = false } = {}) {
   endPeek();
+  endDatePeek();
   const n = notes.get(id);
   if (!n) return;
   state.noteId = id;
@@ -172,7 +191,8 @@ function openNote(id, { focus = false, isArmed = false, instant = false } = {}) 
   ta.value = n.body;
   state.lockStamp = isArmed; // keep the armed stamp unchanged until the note is closed
   keyboardAssist(!isArmed);
-  $('#stamp').textContent = stampText(n.updatedAt, isArmed);
+  state.stampTs = n.updatedAt;
+  renderStamp();
   if (isArmed) {
     armed = { noteId: id, engine: new ArmedEngine({ noteId: id, initialValue: n.body, deferRewrite: true, scrambleAfterIdle: true }) };
     persistCapture(true);
@@ -200,7 +220,7 @@ function saveNow() {
   // While armed the textarea holds the spectator's real text; only the decoy
   // that is on screen is ever written to the note.
   const n = notes.update(state.noteId, { body: visibleText() });
-  if (n && !state.lockStamp) $('#stamp').textContent = stampText(n.updatedAt, false);
+  if (n && !state.lockStamp) { state.stampTs = n.updatedAt; if (!dateShowing) renderStamp(); }
 }
 function persistCapture(now = false) {
   clearTimeout(captureTimer);
@@ -306,7 +326,7 @@ function applyOut(out) {
 /** Armed: restart the idle countdown after which the typed text scrambles. */
 function scheduleScramble() {
   clearTimeout(scrambleTimer);
-  if (armed) scrambleTimer = setTimeout(scrambleNow, SCRAMBLE_IDLE_MS);
+  if (armed) scrambleTimer = setTimeout(scrambleNow, prefs.scrambleDelay);
 }
 function scrambleNow() {
   clearTimeout(scrambleTimer);
@@ -314,7 +334,34 @@ function scrambleNow() {
   // Only the overlay changes; the keyboard's text (even marked/predictive
   // text mid-composition) is never touched, so this is safe at any moment.
   if (!armed.engine.composing) armed.engine.sync(editorSel());
-  if (armed.engine.scramble()) { renderDecoy(); persistCapture(true); saveNow(); }
+  if (armed.engine.scramble()) { renderDecoy(); persistCapture(true); saveNow(); scheduleDatePeek(); }
+}
+
+/* Word in the date: a while after a scramble, the month in the stamp shows
+ * the corrected word, then changes back. Typing again cancels a pending
+ * change (the next scramble schedules a new one). */
+let dateTimer = 0, dateBackTimer = 0, dateShowing = false;
+function currentSnapshot() {
+  return armed?.engine.snapshot() ??
+    captures.history().find(s => s.noteId === state.noteId && s.state === 'final');
+}
+function scheduleDatePeek() {
+  clearTimeout(dateTimer);
+  if (!prefs.datePeek || !state.noteId) return;
+  const noteId = state.noteId;
+  dateTimer = setTimeout(() => {
+    if (state.noteId !== noteId || state.view !== 'v-editor') return;
+    const word = dateWord(currentSnapshot());
+    if (!word) return;
+    renderStamp(word);
+    dateShowing = true;
+    clearTimeout(dateBackTimer);
+    dateBackTimer = setTimeout(endDatePeek, prefs.dateHold);
+  }, prefs.dateDelay);
+}
+function endDatePeek() {
+  clearTimeout(dateTimer); clearTimeout(dateBackTimer);
+  if (dateShowing) { dateShowing = false; if (state.stampTs) renderStamp(); }
 }
 function editorSel() { return { value: ta.value, selectionStart: ta.selectionStart, selectionEnd: ta.selectionEnd }; }
 
@@ -339,6 +386,7 @@ function completeArmed() {
   if (ta.value !== out.value) ta.value = out.value;
   captures.save(engine.snapshot());
   armed = null;
+  scheduleDatePeek();
   keyboardAssist(true);
   clearTimeout(scrambleTimer);
   clearTimeout(captureTimer);
@@ -415,6 +463,7 @@ function endDeleteReveal(render = true) {
   if (render) renderDecoy();
 }
 function deletePeekCandidate() {
+  if (!prefs.deletePeek) return null;
   const caret = ta.selectionStart;
   if (caret !== ta.selectionEnd || !caret) return null;
   const snap = armed ? armed.engine.snapshot()
@@ -453,6 +502,7 @@ ta.addEventListener('input', e => {
   endPeek();
   if (armed) {
     applyOut(armed.engine.input({ ...editorSel(), inputType: e.inputType, data: e.data ?? null, isComposing: !!e.isComposing }));
+    clearTimeout(dateTimer);
     scheduleScramble();
   } else {
     renderDecoy();
@@ -629,6 +679,12 @@ $('#text-size').addEventListener('click', e => {
 });
 $('#pref-longpress').addEventListener('change', e => { prefs.longPressArm = e.target.checked; savePrefs(); });
 $('#pref-armall').addEventListener('change', e => { prefs.armNewNotes = e.target.checked; savePrefs(); });
+$('#pref-sharepeek').addEventListener('change', e => { prefs.sharePeek = e.target.checked; savePrefs(); });
+$('#pref-deletepeek').addEventListener('change', e => { prefs.deletePeek = e.target.checked; savePrefs(); });
+$('#pref-datepeek').addEventListener('change', e => { prefs.datePeek = e.target.checked; savePrefs(); renderSettings(); });
+for (const [id, key] of PICKERS) {
+  $(`#pref-${id}`).addEventListener('change', e => { prefs[key] = Number(e.target.value); savePrefs(); renderSettings(); });
+}
 $('#pref-samples').addEventListener('change', e => {
   if (e.target.checked) notes.addSamples(sampleNotes()); else notes.removeSamples();
   renderList(); renderTrash(); renderSettings();
@@ -659,6 +715,7 @@ peekButton.addEventListener('pointerdown', e => {
   if (!e.isPrimary || e.button !== 0) return;
   endPeek();
   suppressPeekClick = false;
+  if (!prefs.sharePeek) return;
   const snapshot = armed?.engine.snapshot() ??
     captures.history().find(s => s.noteId === state.noteId && s.state === 'final');
   const shown = visibleText();
